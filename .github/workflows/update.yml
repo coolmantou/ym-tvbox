@@ -42,15 +42,19 @@ jobs:
             exit $code
           fi
 
+      - name: Build slim config
+        if: steps.merge.outputs.fused != 'true'
+        run: python build_slim.py
+
       - name: Commit if changed
         id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet -- peter_tvbox_pro.json; then
+          if git diff --quiet -- peter_tvbox_pro.json tvbox_slim.json && [ -z "$(git ls-files --others --exclude-standard -- tvbox_slim.json)" ]; then
             echo "No changes in merged config."
           else
-            git add peter_tvbox_pro.json
+            git add peter_tvbox_pro.json tvbox_slim.json
             git commit -m "Auto-update merged TVBox config"
             pushed=0
             for i in 1 2 3; do
@@ -66,6 +70,7 @@ jobs:
         if: steps.commit.outputs.changed == 'true'
         run: |
           curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/peter_tvbox_pro.json" || true
+          curl -s "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/tvbox_slim.json" || true
 
       - name: 心跳保活（防 GitHub 60 天无活动停用定时任务）
         if: steps.merge.outputs.fused != 'true'
