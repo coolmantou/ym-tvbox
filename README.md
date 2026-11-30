@@ -6,14 +6,30 @@
 
 ### ⚡ 成品订阅地址（直接复制到 TVBox / 影视仓 / OK影视）
 
-| 版本 | 适用场景 | 国内加速地址（推荐） | GitHub Raw 直连 |
-| --- | --- | --- | --- |
-| **精简版（推荐）** | 约 32 站：金牌/烧火/瓜子/独播/荐片/农民/厂长/立播4K/短剧/动漫 + 5 个直连采集兜底 | `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json` | `https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json` |
-| **完整版** | 约 220 站：全量聚合（含 4K 网盘、音乐、体育、听书、少儿等） | `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json` | `https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json` |
+| 版本 | 收录说明 | 直达查看 |
+| --- | --- | --- |
+| **精简版（推荐）** | 约 32 站：金牌、烧火、瓜子、独播、荐片、农民、厂长、立播4K、短剧、动漫 + 5 个直连采集兜底 | [国内加速](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json) · [Raw 直连](https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json) |
+| **完整版** | 约 220 站：全量多源聚合（含 4K 网盘、音乐、体育、听书、少儿等） | [国内加速](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json) · [Raw 直连](https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json) |
 
-> 备用加速前缀（若 `gcore.jsdelivr.net` 偶尔波动）：
-> - 精简版：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json`
-> - 完整版：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json`
+**精简版（推荐，点右侧图标一键复制）**：
+```text
+https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json
+```
+
+**完整版（全量约 220 站）**：
+```text
+https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
+```
+
+<details>
+<summary>展开查看 GitHub Raw 直连 & gh-proxy 备用加速地址</summary>
+
+- 精简版 Raw：`https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json`
+- 精简版 gh-proxy：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json`
+- 完整版 Raw：`https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json`
+- 完整版 gh-proxy：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json`
+
+</details>
 
 **快捷入口**：[Actions 运行状态](https://github.com/coolmantou/ym-tvbox/actions) · [上游原仓库](https://github.com/YiMing918/ym-tvbox) · [原版教程](https://bk.ymaym.top/post/ym-tvbox-guide)
 
@@ -86,8 +102,8 @@
 
 | 文件 | 用途 | 谁需要 |
 | --- | --- | --- |
-| （不用下文件）精简版 `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json` | 精选约 32 站，清爽不臃肿，每天自动更新 | 日常看片（推荐） |
-| （不用下文件）完整版 `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json` | 全量约 220 站，含网盘/体育/音乐/少儿等，每天自动更新 | 需要全量站点的人 |
+| 精简版配置（[tvbox_slim.json](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json)） | 精选约 32 站，清爽不臃肿，每天自动更新（直接填网址，不用下载） | 日常看片（推荐） |
+| 完整版配置（[peter_tvbox_pro.json](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json)） | 全量约 220 站，含网盘/体育/音乐/少儿等，每天自动更新（不用下载） | 需要全量站点的人 |
 | `ym-tvbox-deploy-*.zip`（在 Releases 里） | 整仓**存档 / 迁移快照**：哪天想把整套东西搬走、或离线留底时用；解压能看到成品 JSON + 合并脚本 + 工作流文件 | 想留底 / 迁移的人 |
 | `SHA256SUMS.txt`（在 Releases 里，和 zip 放一起） | 校验文件：里面写着 zip 的 SHA-256 指纹，下载后可核对文件有没有损坏或被调包 | 下了 zip 的人 |
 | GitHub 自动生成的 **Source code (zip / tar.gz)** | 这是 GitHub 给每个发行版自动附的源码快照，**不是部署包**，别下错 | 不用下 |
