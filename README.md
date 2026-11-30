@@ -1,10 +1,21 @@
-# ym-tvbox
+# ym-tvbox（自用 Fork · 含精简版）
 
-个人专属 TVBox / 影视仓影视接口。多源聚合，每日自动探活合并，永久地址直达。**零基础也能用：下面每一步都拆开了写，照着点就行。**
+> 本仓库 Fork 自 [YiMing918/ym-tvbox](https://github.com/YiMing918/ym-tvbox)，完整保留上游每日自动探活与安全熔断机制，并新增 **精选精简版 `tvbox_slim.json`**（每日自动同步生成，约 32 个高频影视/动漫/短剧/直连源，界面更清爽）。
 
-![更新](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E6%9B%B4%E6%96%B0-%E6%AF%8F%E6%97%A5%2005%3A30-brightgreen) ![站点](https://img.shields.io/badge/%E6%94%B6%E5%BD%95%E7%AB%99%E7%82%B9-约220-blue) ![上游](https://img.shields.io/badge/%E4%B8%8A%E6%B8%B8%E6%BA%90-6%20%E4%B8%AA-orange) ![License](https://img.shields.io/badge/license-MIT-green)
+![更新](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E6%9B%B4%E6%96%B0-%E6%AF%8F%E6%97%A5%2005%3A30-brightgreen) ![精简版](https://img.shields.io/badge/%E7%B2%BE%E7%AE%80%E7%89%88-%E7%BA%A632%E7%AB%99-teal) ![完整版](https://img.shields.io/badge/%E5%AE%8C%E6%95%B4%E7%89%88-%E7%BA%A6220%E7%AB%99-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-**直达链接**：[配置地址（点开就是成品）](https://raw.githubusercontent.com/YiMing918/ym-tvbox/main/peter_tvbox_pro.json) · [下载最新版存档包](https://github.com/YiMing918/ym-tvbox/releases/latest) · [博客教程](https://bk.ymaym.top/post/ym-tvbox-guide)
+### ⚡ 成品订阅地址（直接复制到 TVBox / 影视仓 / OK影视）
+
+| 版本 | 适用场景 | 国内加速地址（推荐） | GitHub Raw 直连 |
+| --- | --- | --- | --- |
+| **精简版（推荐）** | 约 32 站：金牌/烧火/瓜子/独播/荐片/农民/厂长/立播4K/短剧/动漫 + 5 个直连采集兜底 | `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json` | `https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json` |
+| **完整版** | 约 220 站：全量聚合（含 4K 网盘、音乐、体育、听书、少儿等） | `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json` | `https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json` |
+
+> 备用加速前缀（若 `gcore.jsdelivr.net` 偶尔波动）：
+> - 精简版：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json`
+> - 完整版：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json`
+
+**快捷入口**：[Actions 运行状态](https://github.com/coolmantou/ym-tvbox/actions) · [上游原仓库](https://github.com/YiMing918/ym-tvbox) · [原版教程](https://bk.ymaym.top/post/ym-tvbox-guide)
 
 ## 目录
 
@@ -50,7 +61,9 @@
 
 ## 这是什么、成品里有什么
 
-- **产物就一个文件**：`peter_tvbox_pro.json`（JSON 是一种给软件读的文本格式）——一份给 TVBox / 影视仓类应用读取的配置，装着站点、直播源、解析线路三类东西。你（或你的应用）真正要用的就是它；仓库里的其余文件，都是为「每天自动生产它」服务的。
+- **产物共两个文件**（均由每日 Actions 自动同步生成，按需二选一填入 App）：
+  - **精简版 `tvbox_slim.json`（推荐日常看片）**：从完整版中精选约 32 个高频影视/动漫/短剧/免网盘秒播源 + 5 个 Type 1 直连采集兜底，保留完整 `spider`、`lives`、`parses`、`flags`、`ads`，菜单干净不杂乱（筛选规则见 `build_slim.py`）。
+  - **完整版 `peter_tvbox_pro.json`**：全量多源聚合成品，覆盖全部约 220 个站点。
 - **sites（站点）**：219 条（上限约 220，随上游每日浮动）——采集站（走资源站接口的）约 15 个 + 爬虫站（走解析规则抓取的）约 205 个，覆盖影视 / 4K / 动漫 / 短剧 / 体育 / 音乐 / 少儿 / 直播 / 网盘等类目（逐类名单见下方「收录内容」；精确数字以仓库内 `peter_tvbox_pro.json` 本体为准）。
 - **lives（直播源）**：8 个直播频道列表源。
 - **parses（解析线路）**：40 条解析 / 嗅探线路，播到需要解析的地址时由应用调用。
@@ -73,7 +86,8 @@
 
 | 文件 | 用途 | 谁需要 |
 | --- | --- | --- |
-| （不用下文件）配置地址 `https://raw.githubusercontent.com/YiMing918/ym-tvbox/main/peter_tvbox_pro.json` | 填进影视仓直接用，每天自动是最新版 | 所有人（方式一） |
+| （不用下文件）精简版 `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json` | 精选约 32 站，清爽不臃肿，每天自动更新 | 日常看片（推荐） |
+| （不用下文件）完整版 `https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json` | 全量约 220 站，含网盘/体育/音乐/少儿等，每天自动更新 | 需要全量站点的人 |
 | `ym-tvbox-deploy-*.zip`（在 Releases 里） | 整仓**存档 / 迁移快照**：哪天想把整套东西搬走、或离线留底时用；解压能看到成品 JSON + 合并脚本 + 工作流文件 | 想留底 / 迁移的人 |
 | `SHA256SUMS.txt`（在 Releases 里，和 zip 放一起） | 校验文件：里面写着 zip 的 SHA-256 指纹，下载后可核对文件有没有损坏或被调包 | 下了 zip 的人 |
 | GitHub 自动生成的 **Source code (zip / tar.gz)** | 这是 GitHub 给每个发行版自动附的源码快照，**不是部署包**，别下错 | 不用下 |
@@ -98,14 +112,16 @@
 
 1. 先把配置地址准备好（长按下面这行复制，注意**从 h 到 n 完整复制，别多空格、别少字符**）：
 
+   **精简版（推荐，约 32 源）**：
    ```
-   https://raw.githubusercontent.com/YiMing918/ym-tvbox/main/peter_tvbox_pro.json
+   https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json
+   ```
+   **完整版（全量约 220 源）**：
+   ```
+   https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
    ```
 
-   国内网络拉这个地址很慢或打不开时，用加速地址（内容完全一致）：
-   ```
-   https://gh-proxy.com/https://raw.githubusercontent.com/YiMing918/ym-tvbox/main/peter_tvbox_pro.json
-   ```
+   如需 GitHub Raw 直连或 `gh-proxy.com` 备用加速地址，见页面顶部表格。
 
 2. 打开手机上的**影视仓** App → 点右上角的**设置（齿轮图标）** → 找到**「配置地址」**那一栏点进去（不同版本菜单名字可能略有差别，认准「配置」二字）。
 3. 把输入框里原有的地址**全选删掉**，再把第 1 步复制的地址**粘贴**进去 → 点**确定 / 保存**。
@@ -294,14 +310,16 @@
 
 | 文件 | 干什么的 |
 | --- | --- |
-| `peter_tvbox_pro.json` | **成品配置**，影视仓真正要读的就是它。自动生成的，别手动改（改了第二天也被覆盖） |
+| `tvbox_slim.json` | **精简版成品配置**（约 32 站，推荐日常使用）。由 `build_slim.py` 每日自动生成，别手动改 |
+| `peter_tvbox_pro.json` | **完整版成品配置**（约 220 站）。由 `merge.py` 每日自动生成，别手动改 |
+| `build_slim.py` | **精简版生成脚本**：在 `merge.py` 跑完后自动筛选精选站点并统一中文命名，生成 `tvbox_slim.json` |
 | `merge.py` | **合并脚本**：抓上游、探活、去重、按 jar 政策过滤、生成成品。上游名单（`SOURCES`）也写在这个文件开头部分 |
 | `.github/workflows/update.yml` | **自动任务的设置文件**：规定每天几点跑、用哪台机器跑、跑什么命令。定时改这里 |
 | `docs/ym-tvbox-actions.png` | 一张 Actions 页面截图（本文下面有引用） |
 | `README.md` | 就是你正在看的这份说明 |
 | `LICENSE` | 开源许可证（MIT），说明这份东西可以怎么用 |
 
-![Actions 工作流列表](https://gcore.jsdelivr.net/gh/YiMing918/ym-tvbox@main/docs/ym-tvbox-actions.png)
+![Actions 工作流列表](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/docs/ym-tvbox-actions.png)
 *仓库 Actions 页：左侧是工作流名单，右侧是历次运行记录；Fork 后先在这里把 update 工作流启用，之后每天 05:30 自动跑，绿勾即成功。*
 
 ## 收录内容
@@ -382,6 +400,7 @@ A：正常。GitHub 的定时任务高峰期偶尔延迟，差几个小时到一
 
 ## 版本历史
 
+- **新增每日自动同步精简版（2026-12-01 · Fork 定制）**：新增 `build_slim.py` 并在 `.github/workflows/update.yml` 中接入，每日合并完 `peter_tvbox_pro.json` 后自动生成约 32 站的精选精简版 `tvbox_slim.json`（涵盖金牌/烧火/瓜子/独播/荐片/农民/厂长/立播4K/星芽河马短剧/动漫及 5 个 Type 1 直连兜底）并同步刷新 jsDelivr 缓存；不改动上游 `merge.py`，便于后续 `Sync fork`。同时更新 README 订阅地址与说明。
 - **jar 针脚顺序修复（2026-11-23）**：全量审计发现合并脚本 merge.py 的 jar 针脚（md5 pin）有个顺序毛病——针脚是边处理站点边现学的，同一个 jar 要是「没带针脚的那份」排在「带针脚的那份」前面，明文 http 的会被当成无针脚直接扔掉、https 的会不带针脚出厂，换个顺序又能继承针脚活下来，同一批输入换顺序结果不一样。现改成正式处理前先按来源优先级把全部针脚预收集一遍，「没针脚的继承已知针脚、同地址统一用首见针脚」不再看运气。定向复现：改前无针脚在前必被扔、改后正常继承，冲突针脚统一为首见。本仓库为日期快照制、无语义版本号，此条即本轮版本记录。改动只进 merge.py，要等每日 05:30 自动更新（或手动触发）跑下一轮才在成品里生效。
 - **安全修复（2026-11-19）**：按外部安全审查核实后修复合并脚本 merge.py——①**成品文件改原子写入**：先写临时文件、落盘同步、回读校验 JSON 没问题才替换正式文件，写一半出事不会再把订阅中的配置留成残缺文件；②**空成品熔断**：顶层 spider、解析、直播任一项为空时整轮放弃、不写文件；③**解析先清洗后截断**：以前先截 40 条再清洗、清洗扔掉的空位不回补，现清洗完再截断，合法解析能回补进来；④**爬虫站点补地址检查**：type≥2 站点的 api 与 jar 指向本机/内网/占位地址的直接扔掉并计数打日志（本轮实跑上游无此类站点、数量无影响）；⑤**证书失败不再静默降级**：以前证书验不过会关掉校验重试，现按抓取失败走既有熔断/不确定保留，改前抽查与本轮实跑均无源因此掉出（本轮 [tls-failed] 为 0）；⑥上一版成品存在但读不出来时整轮放弃，不再让回归熔断被悄悄关掉；⑦小修：非数字 Content-Length 不再丢整源、注释剥离只剥不带引号的整行注释、日志里网址去掉内嵌账密只打主机+路径（只改日志、成品数据不动）、flags 只收字符串、站点去重身份加上 key 分量（同引擎同规则但 key 不同的站点不再误合并；本轮实跑 220 站/40 解析/8 直播，与上版 219/40/8 同量级）；⑧新增 .gitignore 忽略运行日志 merge.log。本仓库为日期快照制、无语义版本号，此条即本轮版本记录。改动只进 merge.py，要等每日 05:30 自动更新（或手动触发）跑下一轮才在成品里生效。
 - **合并管线治理补全（2026-11-18）**：对抗式复读修复。①**解析（parses）补上地址治理**：以前直播源有地址检查、解析列表一条都没有——非 http(s)、环回/内网/链路本地/保留地址、占位域名混进来也照单全收；现解析与直播同口径检查，不合格的扔掉并在日志里点名；明文 http 不在拦截口径内（现成品 11 条 http 解析一条不少），影视仓自带的 Json聚合/Web聚合两条伪条目（地址栏填的是 Demo/Web、不是真网址）按「类型 3 + 这两个词」单独白名单放行，现成品 40 条解析过新治理一条不少（定向测试 6 项全过）。②**README 镜像地址换 gcore**：给国内用户用的 jsDelivr 镜像链接由 cdn.jsdelivr.net 换成 gcore.jsdelivr.net（中国移动免代理可达的那条线；工作流里的清缓存地址是给 GitHub 机器人用的官方口径，不动）。③另备好工作流改版（心跳保活去掉 `if: always()`、与 ym-cfip 对齐，合并失败时不再被心跳提交伪装成有活动），待手动替换后生效。本仓库为日期快照制、无语义版本号，此条即本轮版本记录。
