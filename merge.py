@@ -6,6 +6,9 @@ Auto-merge TVBox config for YiMing918/ym-tvbox.
 Fetches several public TVBox configs, probes every CMS (type 0/1) endpoint,
 drops the dead ones, smart-dedupes the jar (type 3) sources, binds every
 jar source to its origin config's spider, and writes peter_tvbox_pro.json.
+The same governed structure is mirrored to tvbox-all.json (总和版) in
+the same run, so the aggregate file is regenerated daily alongside the
+main product instead of being a hand-built snapshot.
 
 Product governance (wave2):
 - lives: entries pointing at loopback / private / link-local addresses,
@@ -54,6 +57,11 @@ Product governance (wave3, external-review fixes):
 - regression fuse: when the previous output is present (the Actions
   checkout provides it) and the new merge would shrink the site count
   below 80% of it, the run aborts and keeps the previous file.
+- categories liveness (2026-12-02): the hand-picked subscriptions in
+  tvbox-categories.json are probed on every run with the same
+  tri-state two-strike rules; an entry is removed only after failing
+  two consecutive runs, with counters kept in categories-health.json.
+  MERGE_SKIP_CATEGORIES_PROBE=1 skips this probe.
 
 Pure standard library. Run: python3 merge.py
 Exit code is non-zero (and the output file is left untouched) if the
@@ -145,6 +153,7 @@ def _dns_is_dead(reason):
 
 UA = {"User-Agent": "okhttp/3.15"}
 OUTPUT = "peter_tvbox_pro.json"
+ALL_OUTPUT = "tvbox-all.json"
 CAP = 220
 MIN_SITES = 120
 
@@ -164,8 +173,9 @@ def _log_url(url, limit=80):
                 port = None
             netloc = p.hostname + ((f":{port}") if port else "")
             s = urlunsplit((p.scheme, netloc, p.path, p.query, ""))
-    except Exception:
-        pass
+    except Exception as e:
+        # 不再裸吞：清洗失败至少留一行日志（不打印原串，它可能带 userinfo）
+        print(f"[log-url] sanitize failed ({e}); falling back to raw prefix")
     return s[:limit]
 
 
@@ -260,6 +270,9 @@ SOURCES = [
 # Peter's own live-verified CMS seed list (always probed, kept first when alive)
 SEED_SITES = [
     ("bfzy", "暴风资源", "https://bfzyapi.com/api.php/provide/vod/"),
+    # 2026-12-02 audit: the owner's main anime line was missing from
+    # the product entirely (live-verified the same day, ~49,888 items).
+    ("bdzy", "百度资源", "https://api.apibdzy.com/api.php/provide/vod/"),
     ("lzzy", "量子资源", "https://cj.lziapi.com/api.php/provide/vod/"),
     ("snzy", "索尼资源", "https://suoniapi.com/api.php/provide/vod/"),
     ("sdzy", "闪电资源", "https://sdzyapi.com/api.php/provide/vod/"),
@@ -271,8 +284,32 @@ SEED_SITES = [
     ("ffzy", "非凡资源", "https://cj.ffzyapi.com/api.php/provide/vod/"),
     ("mdzy", "魔都动漫", "https://www.mdzyapi.com/api.php/provide/vod/"),
     ("ikun", "ikun资源", "https://ikunzyapi.com/api.php/provide/vod/"),
-    ("ukzy", "U酷资源", "https://api.ukuapi.com/api.php/provide/vod/"),
+    # 2026-12-02 audit: api.ukuapi.com survives only as a 301 redirect
+    # to the new host; ship the new host directly (probe_key folds the
+    # old host onto it, so stale upstream copies dedupe into this one).
+    ("ukzy", "U酷资源", "https://api.ukuapi88.com/api.php/provide/vod/"),
     ("taopian", "淘片资源", "https://taopianapi.com/cjapi/mc/vod/json.html"),
+    # 2026-12-02 外来清单核查新增（用户已同意并入）：下面 17 条是各大
+    # 订阅里独有、总和版原先没有的采集线，逐条实测后列为种子，与上面的
+    # 种子一样每天探活、活着优先保留。初恋官源（官源类，播放可能回
+    # 官方网页）经用户拍板本轮不并；明星MV 按来源口径以站名并入。
+    ("xhzy", "小胡资源", idn("http://c.小胡.icu/api.php/provide/vod/")),
+    ("sjzy", "四九资源", "https://49zy1.com/api.php/provide/vod/?ac=list"),
+    ("fszy", "飞速采集", "https://www.feisuzyapi.com/api.php/provide/vod/?ac=list"),
+    ("qhzy", "奇虎采集", "https://caiji.qhzyapi.com/api.php/provide/vod/"),
+    ("kkzy", "可可采集", "https://kekezy1.com/api.php/provide/vod/?ac=list"),
+    ("hyzy", "虎牙采集", "https://www.huyaapi.com/api.php/provide/vod/from/hym3u8"),
+    ("dytt", "电影天堂", "http://caiji.dyttzyapi.com/api.php/provide/vod"),
+    ("tyzy", "天涯", "http://tyyszy.com/api.php/provide/vod"),
+    ("wlzy", "卧龙资源", "https://wolongzyw.com/api.php/provide/vod/?ac=list"),
+    ("jczy", "金蝉采集", "https://zy.jinchancaiji.com/api.php/provide/vod"),
+    ("xmy", "小绵阳", "https://vs.okcdn100.top/api.php/provide/vod"),
+    ("xlzy", "新浪资源", "http://api.xinlangapi.com/xinlangapi.php/provide/vod/"),
+    ("xh4k", "小胡4K", "http://xh1.xn--yetu07f.icu/api.php/provide/vod/"),
+    ("xzzy", "熊掌高清", "https://xzcjz.com/api.php/provide/vod"),
+    ("ryzy", "如意影视", "https://cj.rycjapi.com/api.php/provide/vod"),
+    ("zy360", "360短剧", "https://360zy.com/api.php/provide/vod"),
+    ("mxmv", "明星MV", "https://mv.wogg.link/mv/vod"),
 ]
 SEED_LIVES = [
     {"name": "直播·IPv6", "type": 0, "url": "https://live.fanmingming.com/tv/m3u/ipv6.m3u", "ua": "okhttp/3.15"},
@@ -327,10 +364,27 @@ _PROBE_PARAMS = {"ac", "ids", "at", "pg", "t", "wd", "type", "area",
                  "order"}
 
 
+# Retired CMS hosts folded onto their successors for identity
+# (2026-12-02 audit): api.ukuapi.com only 301-redirects to
+# api.ukuapi88.com now. Without the fold the same station ships
+# twice — the seed on the new host and a stale upstream copy on the
+# old one — because their probe keys differ.
+_API_HOST_FOLDS = {"api.ukuapi.com": "api.ukuapi88.com"}
+
+
 def probe_key(api):
     n = norm_api(api)
     try:
         p = urlsplit(n)
+        if (p.hostname or "") in _API_HOST_FOLDS:
+            userinfo, _, hostport = p.netloc.rpartition("@")
+            _, _, port = hostport.partition(":")
+            netloc = _API_HOST_FOLDS[p.hostname] \
+                + ((":" + port) if port else "")
+            if userinfo:
+                netloc = userinfo + "@" + netloc
+            n = urlunsplit((p.scheme, netloc, p.path, p.query, ""))
+            p = urlsplit(n)
         if not p.query:
             return n
         kept = [(k, v) for k, v in parse_qsl(p.query,
@@ -474,11 +528,42 @@ def _ascii_url(url):
 LIVES_PROBE_WINDOW = 24
 
 
+def _live_get_fallback(url, headers, timeout):
+    """One tiny ranged GET -> ("alive"|"dead"|"uncertain"|"fail", detail).
+
+    A server that answers is judged by its answer: 404/410 is a dead
+    candidate, any other status means a server is there ("uncertain"
+    is left for the caller to interpret). "fail" means the GET also
+    produced no HTTP response at all (network-level failure).
+    """
+    try:
+        h = dict(headers)
+        h["Range"] = "bytes=0-1023"
+        req = urllib.request.Request(url, headers=h)
+        with urlopen(req, timeout=timeout) as r:
+            r.read(2048)
+        return "alive", "GET ok"
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 410):
+            return "dead", f"HTTP {e.code} on GET"
+        return "uncertain", f"HTTP {e.code} on GET"
+    except Exception as e:
+        return "fail", f"GET failed: {e}"
+
+
 def _live_attempt(url, ua, timeout):
     """One probe attempt -> ("alive"|"dead"|"uncertain", detail).
 
-    "dead" here is only a *candidate*: an HTTP 404/410 answer. Anything
-    where the network itself may be at fault stays "uncertain".
+    "dead" here is only a *candidate*: an HTTP 404/410 answer, a
+    permanent DNS failure, or — new with the 2026-12-02 audit — a
+    network-level failure on BOTH transports. Some playlist hosts
+    refuse or drop HEAD while serving GET fine (xhztv), so a HEAD
+    that never got an HTTP response is retried as a ranged GET
+    before judging; only when the GET also fails without any HTTP
+    response (refused / reset / timeout / TLS mismatch, all of
+    which the app hits identically when fetching the playlist)
+    does the attempt count as dead. probe_live still requires two
+    agreeing attempts before anything is dropped.
     """
     url = _ascii_url(url)
     headers = {"User-Agent": ua} if ua else UA
@@ -492,19 +577,14 @@ def _live_attempt(url, ua, timeout):
             return "dead", f"HTTP {e.code}"
         if e.code in (405, 501):
             # Server refuses HEAD: fall back to a tiny ranged GET.
-            try:
-                h = dict(headers)
-                h["Range"] = "bytes=0-1023"
-                req = urllib.request.Request(url, headers=h)
-                with urlopen(req, timeout=timeout) as r:
-                    r.read(2048)
+            # The server DID answer HEAD, so a network-level GET
+            # failure here is flakiness, not death ("uncertain").
+            v, d = _live_get_fallback(url, headers, timeout)
+            if v == "fail":
+                return "uncertain", d
+            if v == "alive":
                 return "alive", "GET ok (HEAD refused)"
-            except urllib.error.HTTPError as e2:
-                if e2.code in (404, 410):
-                    return "dead", f"HTTP {e2.code} on GET"
-                return "uncertain", f"HTTP {e2.code} on GET"
-            except Exception as e2:
-                return "uncertain", f"GET failed: {e2}"
+            return v, d
         # 401/403/5xx: a server answered, so the address is not provably
         # dead (CDN/WAF blocks and upstream errors look exactly like this).
         return "uncertain", f"HTTP {e.code}"
@@ -512,9 +592,15 @@ def _live_attempt(url, ua, timeout):
         reason = str(getattr(e, "reason", e))
         if _dns_is_dead(reason):
             return "dead", f"DNS: {reason}"
-        return "uncertain", f"URLError: {reason}"
+        v, d = _live_get_fallback(url, headers, timeout)
+        if v == "fail":
+            return "dead", f"HEAD and GET both failed ({reason}; {d})"
+        return v, d
     except Exception as e:
-        return "uncertain", f"{type(e).__name__}: {e}"
+        v, d = _live_get_fallback(url, headers, timeout)
+        if v == "fail":
+            return "dead", f"HEAD and GET both failed ({e}; {d})"
+        return v, d
 
 
 def probe_live(url, ua="", timeout=4):
@@ -598,6 +684,61 @@ def govern_lives(candidates, probe_enabled=True):
         kept = survivors
     stats["output"] = len(kept)
     return kept, stats
+
+
+# Playlists whose shipping URL is a proxy wrapper that has died
+# while the origin still serves the file (2026-12-02 audit): the
+# down.nigx.cn wrapper answers 403 for the Kimentanm playlist, the
+# origin repo is alive and the raw file answers fine. Keyed by the
+# origin's host/path suffix — wrappers come in two shapes, nested
+# URLs (https://proxy/https://host/path) and path prefixes
+# (https://down.nigx.cn/host/path), and both end with the origin
+# suffix. Valued by (name, origin URL): every entry pointing at
+# that origin through any wrapper is rewritten to the origin, and
+# duplicates created by the rewrite merge into the first one.
+_LIVE_ORIGIN_FIXUPS = {
+    "raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u":
+        ("Kimentanm",
+         "https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u"),
+}
+
+
+def _live_fixup_for(url):
+    u = str(url)
+    i = max(u.rfind("http://"), u.rfind("https://"))
+    target = u[i:] if i > 0 else u
+    for suffix, fix in _LIVE_ORIGIN_FIXUPS.items():
+        if target == suffix or target.endswith("/" + suffix):
+            return fix
+    return None
+
+
+def fixup_lives(candidates):
+    """Apply _LIVE_ORIGIN_FIXUPS to merged lives candidates.
+
+    Returns a new list; entries not matching a fixup target pass
+    through untouched (same objects, same order)."""
+    out, produced = [], set()
+    for e in candidates:
+        if isinstance(e, dict):
+            fix = _live_fixup_for(e.get("url", ""))
+            if fix:
+                name, url = fix
+                if url in produced:
+                    print(f"[lives-fixup] {e.get('name', '?')}: same "
+                          f"playlist as {name} behind a dead proxy; "
+                          f"merged into the origin entry")
+                    continue
+                produced.add(url)
+                ne = dict(e)
+                ne["name"] = name
+                ne["url"] = url
+                print(f"[lives-fixup] {e.get('name', '?')}: dead proxy "
+                      f"wrapper replaced with origin {_log_url(url)}")
+                out.append(ne)
+                continue
+        out.append(e)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -759,6 +900,96 @@ def clean_parses(parses):
             stats["flag_entries_after"] += len(p["flag"])
     stats["output"] = len(cleaned)
     return cleaned, stats
+
+
+def _parse_attempt(url):
+    """One probe of a parse endpoint (plain GET, URL as shipped) ->
+    ("alive"|"dead", detail). "dead" is only a candidate.
+
+    Parse endpoints live on small personal servers whose death
+    signature is that they stop answering altogether (2026-12-02
+    audit: 25 of the 26 dead parses produced no HTTP response at
+    all — timeouts, resets, refused connections, TLS failures —
+    and the 26th answered 502 through a proxy whose backend is
+    gone). So a dead candidate is: 404/410, 502/503, or any
+    network-level failure. Any other HTTP answer means a server
+    is there and counts as alive: a healthy parse endpoint
+    routinely refuses, redirects or returns an error payload to
+    a bare request with no video URL in it.
+    """
+    try:
+        req = urllib.request.Request(_ascii_url(url), headers=UA)
+        with urlopen(req, timeout=8) as r:
+            r.read(2048)
+        return "alive", "GET ok"
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 410, 502, 503):
+            return "dead", f"HTTP {e.code}"
+        return "alive", f"HTTP {e.code}"
+    except Exception as e:
+        return "dead", f"{type(e).__name__}: {e}"
+
+
+def govern_parses(parses, probe_enabled=True):
+    """Probe cleaned parses and drop the confirmed dead.
+
+    Same discipline as the CMS and dependency probes: a parallel
+    first pass, then dead candidates are re-probed slowly, and an
+    entry is dropped only when the confirmation also says dead —
+    one jittery minute cannot kill a live endpoint (calibration
+    against the 2026-12-02 audit's hand-tested list: every dead
+    entry failed every attempt; every live one answered within
+    two). Pseudo entries (Demo/Web aggregators) are not URLs and
+    are never probed. Jitter-safe floor, as for lives: probing
+    never empties a non-empty list.
+    """
+    stats = {"input": len(parses), "dropped_probe_dead": 0,
+             "probe_alive": 0, "probe_skipped": 0, "output": 0}
+    if not probe_enabled:
+        stats["probe_skipped"] = len(parses)
+        stats["output"] = len(parses)
+        print(f"[parses] probe skipped (MERGE_SKIP_PARSES_PROBE); "
+              f"{len(parses)} entries kept after cleaning")
+        return parses, stats
+    targets = [p for p in parses
+               if not _parse_is_pseudo(p)
+               and isinstance(p.get("url"), str)]
+    if not targets:
+        stats["output"] = len(parses)
+        return parses, stats
+    verdicts, details = {}, {}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for p, (v, d) in zip(targets, ex.map(
+                lambda e: _parse_attempt(e["url"]), targets)):
+            verdicts[id(p)] = v
+            details[id(p)] = d
+    dead_cand = [p for p in targets if verdicts[id(p)] == "dead"]
+    if dead_cand:
+        print(f"[parses] confirming {len(dead_cand)} dead candidates slowly")
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for p, (v, d) in zip(dead_cand, ex.map(
+                    lambda e: _parse_attempt(e["url"]), dead_cand)):
+                if v != "dead":
+                    verdicts[id(p)] = "alive"
+                    details[id(p)] = f"retry: {d}"
+    dropped = {id(p) for p in targets if verdicts[id(p)] == "dead"}
+    if dropped and len(dropped) == len(targets):
+        print("[parses] WARNING: probing would drop every parse; "
+              "keeping all cleaned entries instead (jitter-safe floor)",
+              file=sys.stderr)
+        dropped = set()
+    out = []
+    for p in parses:
+        if id(p) in dropped:
+            stats["dropped_probe_dead"] += 1
+            print(f"[parses-drop:probe_dead] {p.get('name', '?')}: "
+                  f"{_log_url(p.get('url', ''))} ({details[id(p)]})")
+            continue
+        out.append(p)
+    stats["probe_alive"] = sum(1 for p in targets
+                               if verdicts[id(p)] == "alive")
+    stats["output"] = len(out)
+    return out, stats
 
 
 def valid_cfg(got):
@@ -1074,7 +1305,382 @@ def govern_deps(out_sites, report):
     return kept_sites
 
 
+# ---------------------------------------------------------------------------
+# categories liveness (2026-12-02): tvbox-categories.json is the
+# hand-picked subscription list shipped next to the merged product.
+# Every merge run probes each entry with the same tri-state,
+# two-strike philosophy as the CMS probe: a run only counts as
+# failed when the URL is confirmed dead twice within the run
+# (404/410, permanent DNS failure, or an HTML portal page where a
+# config should be), and an entry is only REMOVED after failing in
+# two consecutive runs. "uncertain" (403/429/5xx, timeouts, opaque
+# bodies such as encrypted shells) never increments the counter —
+# the runner's network is not the user's network. Counters live in
+# categories-health.json next to the categories file.
+# update.yml only commits peter_tvbox_pro.json, so when (and only
+# when) this runs under GitHub Actions and something changed,
+# merge.py commits the two categories files itself; locally it only
+# writes them and leaves version control alone.
+# MERGE_SKIP_CATEGORIES_PROBE=1 skips the probe entirely.
+# ---------------------------------------------------------------------------
+
+CATEGORIES = "tvbox-categories.json"
+CATEGORIES_HEALTH = "categories-health.json"
+CATEGORIES_FAIL_LIMIT = 2
+_CAT_CONFIG_SNIFF = re.compile(r"[\"'](?:sites|urls)[\"']\s*:\s*\[")
+
+
+def _iri_to_uri(url):
+    """Make a possibly non-ASCII subscription URL fetchable: the
+    host goes through IDNA and the path/query are percent-encoded
+    (existing %XX escapes are preserved). Several categories
+    entries carry raw Chinese in the host or path (哈基米.png,
+    宝盒接口.top, …); urllib refuses those outright, which would
+    have made them un-probeable — permanently "uncertain", never
+    countable as dead."""
+    p = urlsplit(url)
+    host = p.hostname or ""
+    try:
+        host = host.encode("idna").decode()
+    except Exception:
+        pass
+    netloc = host
+    if p.username:
+        netloc = p.username + ((":" + p.password) if p.password
+                               else "") + "@" + netloc
+    try:
+        port = p.port
+    except ValueError:
+        port = None
+    if port:
+        netloc += f":{port}"
+    path = quote(p.path, safe="/%:@!$&'()*+,;=~")
+    query = quote(p.query, safe="/?&=%:@!$'()*+,;=~")
+    return urlunsplit((p.scheme, netloc, path, query, ""))
+
+
+def _cat_body_verdict(body):
+    """Classify a 200 response body for a subscription URL.
+    Pure (no network) so tests can pin the behaviour."""
+    if isinstance(body, (bytes, bytearray)):
+        text = bytes(body).decode("utf-8", "ignore").strip()
+    else:
+        text = str(body).strip()
+    if not text:
+        return "uncertain", "empty body"
+    if text.startswith("<"):
+        # An HTML/XML document where a config should be: the host
+        # answers, but what it serves is a portal page, not a
+        # subscription (the 180189 case from the 2026-12-02 audit).
+        return "dead", "html/xml body, not a config"
+    obj = None
+    try:
+        obj = json.loads(text)
+    except Exception:
+        try:
+            obj = load_cfg(text.encode("utf-8", "ignore"))
+        except Exception:
+            obj = None
+    if isinstance(obj, dict) and (isinstance(obj.get("sites"), list)
+                                  or isinstance(obj.get("urls"), list)):
+        return "alive", "config json"
+    if _CAT_CONFIG_SNIFF.search(text):
+        # JSONC-flavoured configs (// comment headers, trailing
+        # commas — clun / jsm style) that strict parsers reject but
+        # TVBox apps accept. The portal-page case is handled by the
+        # "<" branch above, so a sites/urls array key in a non-HTML
+        # body means a config answered. (A false "alive" only resets
+        # a failure counter — the safe direction for this list.)
+        return "alive", "config-like body"
+    # Opaque bodies (encrypted shells, plain-text lists) cannot be
+    # judged from the runner — never count them as failures.
+    return "uncertain", "opaque body"
+
+
+def _cat_attempt(url):
+    """One probe attempt for a subscription URL (tri-state, same
+    dead-candidate rules as _cms_attempt)."""
+    try:
+        req = urllib.request.Request(_iri_to_uri(url), headers=UA)
+        with urlopen(req, timeout=15) as r:
+            # 4MB verdict cap: a 256KB cap truncated big configs
+            # mid-JSON and misjudged healthy subscriptions as
+            # "opaque" (dry-run find, 2026-12-02).
+            body = r.read(4 << 20)
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 410):
+            return "dead", f"HTTP {e.code}"
+        return "uncertain", f"HTTP {e.code}"
+    except urllib.error.URLError as e:
+        reason = str(getattr(e, "reason", e))
+        if _dns_is_dead(reason):
+            return "dead", f"DNS: {reason}"
+        return "uncertain", f"URLError: {reason}"
+    except Exception as e:
+        return "uncertain", f"{type(e).__name__}: {e}"
+    return _cat_body_verdict(body)
+
+
+def update_categories_health(fails, verdicts,
+                             limit=CATEGORIES_FAIL_LIMIT):
+    """Pure state transition for the categories counters.
+    fails: {url: consecutive failed runs}; verdicts: {url: verdict}
+    covering exactly the CURRENT categories entries. Returns
+    (new_fails, removed). alive clears the counter, uncertain
+    leaves it untouched, dead increments it; reaching `limit`
+    removes the entry (and its counter). Counters for URLs no
+    longer in the categories file are pruned."""
+    new_fails, removed = {}, []
+    for url, verdict in verdicts.items():
+        n = fails.get(url, 0)
+        if verdict == "alive":
+            continue
+        if verdict == "dead":
+            n += 1
+            if n >= limit:
+                removed.append(url)
+                continue
+        if n > 0:
+            new_fails[url] = n
+    return new_fails, removed
+
+
+def _categories_self_commit(removed_names):
+    """Commit tvbox-categories.json + categories-health.json from
+    inside the Actions run (update.yml's own commit step only
+    handles the merged product, and workflow files are outside
+    this token's reach). Best-effort: any failure is logged and
+    the merge carries on — the product is the priority."""
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-c", "user.name=github-actions[bot]",
+             "-c",
+             "user.email=github-actions[bot]@users.noreply.github.com",
+             *args], capture_output=True, text=True, timeout=90)
+
+    try:
+        git("add", CATEGORIES, CATEGORIES_HEALTH)
+        if git("diff", "--cached", "--quiet").returncode == 0:
+            return
+        if removed_names:
+            msg = ("分类版验活：移除连续 "
+                   f"{CATEGORIES_FAIL_LIMIT} 次验活失败的订阅："
+                   + "、".join(removed_names))
+        else:
+            msg = "分类版验活：更新失败计数（categories-health）"
+        if git("commit", "-m", msg).returncode != 0:
+            print("[categories] WARNING: self-commit failed; "
+                  "continuing without it", file=sys.stderr)
+            return
+        for _ in (1, 2, 3):
+            if git("pull", "--rebase", "origin", "main").returncode == 0 \
+                    and git("push").returncode == 0:
+                print("[categories] self-commit pushed")
+                return
+            git("rebase", "--abort")
+            time.sleep(10)
+        print("[categories] WARNING: self-commit push failed after "
+              "retries; categories changes stay uncommitted this run",
+              file=sys.stderr)
+    except Exception as e:
+        print(f"[categories] WARNING: self-commit failed ({e}); "
+              f"continuing without it", file=sys.stderr)
+
+
+def run_categories_check():
+    """Probe every tvbox-categories.json entry and apply the
+    two-consecutive-runs removal rule. Never raises: a categories
+    problem must not break the product merge."""
+    try:
+        with open(CATEGORIES, encoding="utf-8") as f:
+            cats = json.load(f)
+        entries = cats.get("urls")
+        if not isinstance(entries, list):
+            print("[categories] no urls list; skipping check")
+            return
+    except Exception as e:
+        print(f"[categories] cannot read {CATEGORIES} ({e}); skipping")
+        return
+    urls = [e.get("url") for e in entries if isinstance(e, dict)]
+    urls = [u for u in urls if isinstance(u, str) and u.startswith("http")]
+    state = {}
+    try:
+        with open(CATEGORIES_HEALTH, encoding="utf-8") as f:
+            loaded = json.load(f).get("fails", {})
+        if isinstance(loaded, dict):
+            state = {k: v for k, v in loaded.items()
+                     if isinstance(v, int) and v > 0}
+    except Exception:
+        state = {}
+    if os.environ.get("MERGE_SKIP_CATEGORIES_PROBE", "") == "1":
+        print("[categories] probe skipped (MERGE_SKIP_CATEGORIES_PROBE)")
+        return
+    print(f"[..] probing {len(urls)} categories subscription(s)")
+    verdicts = {}
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for u, (v, _d) in zip(urls, ex.map(_cat_attempt, urls)):
+            verdicts[u] = v
+    dead_cand = [u for u in urls if verdicts[u] == "dead"]
+    if dead_cand:
+        print(f"[..] confirming {len(dead_cand)} categories dead "
+              f"candidate(s) slowly")
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for u, (v, _d) in zip(dead_cand,
+                                  ex.map(_cat_attempt, dead_cand)):
+                if v != "dead":
+                    verdicts[u] = "uncertain"
+    new_fails, removed = update_categories_health(state, verdicts)
+    print(f"[categories] alive "
+          f"{sum(1 for v in verdicts.values() if v == 'alive')}, "
+          f"uncertain "
+          f"{sum(1 for v in verdicts.values() if v == 'uncertain')}, "
+          f"dead-confirmed "
+          f"{sum(1 for v in verdicts.values() if v == 'dead')} "
+          f"/ {len(urls)} probed")
+    removed_names = []
+    if removed:
+        removed_set = set(removed)
+        kept_entries = []
+        for e in entries:
+            if isinstance(e, dict) and e.get("url") in removed_set:
+                removed_names.append(str(e.get("name") or e.get("url")))
+                print(f"[categories] removing {e.get('name', '')} "
+                      f"({_log_url(str(e.get('url', '')))}): failed "
+                      f"{CATEGORIES_FAIL_LIMIT} consecutive runs")
+            else:
+                kept_entries.append(e)
+        cats["urls"] = kept_entries
+        with open(CATEGORIES, "w", encoding="utf-8") as f:
+            json.dump(cats, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    changed = bool(removed) or new_fails != state
+    if changed:
+        health = {"version": 1,
+                  "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                           time.gmtime()),
+                  "fails": new_fails}
+        tmp = CATEGORIES_HEALTH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(health, f, ensure_ascii=False, indent=2,
+                      sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, CATEGORIES_HEALTH)
+        print(f"[categories] health updated: {len(new_fails)} url(s) "
+              f"carrying failure counts")
+    if changed and os.environ.get("GITHUB_ACTIONS") == "true":
+        _categories_self_commit(removed_names)
+
+
+def _write_config_atomic(path, cfg):
+    """Atomically write cfg as JSON to path: temp file in the same
+    directory, fsync, verify it parses back with the TVBox shape,
+    then os.replace() over the target. Returns (True, "") on
+    success; on any failure the previous file at path is left
+    untouched and (False, reason) is returned."""
+    tmp_out = path + ".tmp"
+    try:
+        with open(tmp_out, "w", encoding="ascii") as f:
+            json.dump(cfg, f, ensure_ascii=True, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        with open(tmp_out, encoding="utf-8") as f:
+            check = json.load(f)
+        if not (isinstance(check, dict)
+                and isinstance(check.get("sites"), list)
+                and isinstance(check.get("parses"), list)
+                and isinstance(check.get("lives"), list)):
+            raise ValueError("written file failed structural check")
+        os.replace(tmp_out, path)
+    except Exception as e:
+        try:
+            if os.path.exists(tmp_out):
+                os.remove(tmp_out)
+        except Exception:
+            pass
+        return False, str(e)
+    return True, ""
+
+
+def build_all_config(final):
+    """Content of the 总和版 (tvbox-all.json): the very structure
+    this run's governance produced for the main product, mirrored
+    unchanged — same batch, same round, so the two files' site /
+    parse / live counts can never drift apart. Pure: returns a
+    shallow copy of a dict, None for anything else."""
+    if not isinstance(final, dict):
+        return None
+    return dict(final)
+
+
+def sync_all_output(final, path=ALL_OUTPUT):
+    """Write this run's product structure to the 总和版 file.
+    Returns False — writing nothing — for anything that is not a
+    complete merged config. main() only calls this after every
+    fuse has passed, so an aborted run leaves tvbox-all at its
+    previous version, exactly like the main product."""
+    cfg = build_all_config(final)
+    if cfg is None or not cfg.get("spider") \
+            or not isinstance(cfg.get("sites"), list) \
+            or not isinstance(cfg.get("parses"), list) \
+            or not isinstance(cfg.get("lives"), list):
+        return False
+    ok, _err = _write_config_atomic(path, cfg)
+    return ok
+
+
+def _all_self_commit():
+    """Commit tvbox-all.json from inside the Actions run
+    (update.yml's own commit step only handles the merged
+    product). Same best-effort pattern as
+    _categories_self_commit: failures are logged, never fatal.
+    Runs BEFORE the main product is written to disk, so the
+    working tree is clean apart from the file being committed
+    and the pull --rebase below cannot trip over the product's
+    unstaged changes."""
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-c", "user.name=github-actions[bot]",
+             "-c",
+             "user.email=github-actions[bot]@users.noreply.github.com",
+             *args], capture_output=True, text=True, timeout=90)
+
+    try:
+        git("add", ALL_OUTPUT)
+        if git("diff", "--cached", "--quiet").returncode == 0:
+            return
+        if git("commit", "-m",
+               "总和版每日同步：与主配置同轮同批生成").returncode != 0:
+            print("[all] WARNING: self-commit failed; "
+                  "continuing without it", file=sys.stderr)
+            return
+        for _ in (1, 2, 3):
+            if git("pull", "--rebase", "origin", "main").returncode == 0 \
+                    and git("push").returncode == 0:
+                print("[all] self-commit pushed")
+                return
+            git("rebase", "--abort")
+            time.sleep(10)
+        print("[all] WARNING: self-commit push failed after "
+              "retries; tvbox-all stays uncommitted this run",
+              file=sys.stderr)
+    except Exception as e:
+        print(f"[all] WARNING: self-commit failed ({e}); "
+              f"continuing without it", file=sys.stderr)
+
+
 def main():
+    # Categories liveness runs first and is fully insulated: it
+    # must execute even on days the merge itself aborts, and it
+    # must never take the merge down with it.
+    try:
+        run_categories_check()
+    except Exception as e:
+        print(f"[categories] WARNING: check failed ({e}); "
+              f"continuing with the merge", file=sys.stderr)
     cfgs = []
     for tag, urls in SOURCES:
         got, got_url = None, ""
@@ -1273,6 +1879,13 @@ def main():
     # entries, and capping first meant the slots they freed were
     # never backfilled from position 41 onwards.
     parses, pstats = clean_parses(parses)
+    # Probe BEFORE the cap (2026-12-02 audit): cleaning only checked
+    # address shape, so 26 of 40 shipped parses were dead endpoints
+    # eating the whole quota. Confirmed-dead entries are dropped
+    # first and live ones beyond position 40 backfill the slots.
+    parses, parprobe = govern_parses(
+        parses,
+        probe_enabled=os.environ.get("MERGE_SKIP_PARSES_PROBE", "") != "1")
     parses = parses[:40]
     print(f"[parses] url governance: dropped "
           f"{pstats['dropped_invalid_url'] + pstats['dropped_loopback_private'] + pstats['dropped_placeholder']} "
@@ -1291,6 +1904,9 @@ def main():
           f"[fixed {pstats['flag_values_fixed']}, empty dropped "
           f"{pstats['flag_entries_dropped']}, deduped "
           f"{pstats['flag_entries_deduped']}])")
+    print(f"[parses] probe: {parprobe['probe_alive']} alive, "
+          f"{parprobe['dropped_probe_dead']} confirmed-dead dropped, "
+          f"{parprobe['probe_skipped']} skipped")
 
     lives_candidates, seen_l = [], set()
 
@@ -1314,6 +1930,7 @@ def main():
             if u and _live_key(l) not in seen_l:
                 seen_l.add(_live_key(l))
                 lives_candidates.append(l)
+    lives_candidates = fixup_lives(lives_candidates)
     lives, lstats = govern_lives(
         lives_candidates,
         probe_enabled=os.environ.get("MERGE_SKIP_LIVES_PROBE", "") != "1")
@@ -1370,7 +1987,16 @@ def main():
 
     top_spider, first_cand = "", ""
     _skip_probe = os.environ.get("MERGE_SKIP_DEP_PROBE", "") == "1"
-    for _tag, _cfg, _base in cfgs:
+    # Spider preference (2026-12-02 audit): the walk tries wex
+    # FIRST, ahead of source priority. fm stays first for sites,
+    # but its spider is a jar snapshot frozen on an image host
+    # (build 2026-11-22) — as the global engine it would pin the
+    # product to that snapshot forever. wex's spider URL carries
+    # its build date in the path and tracks the current jar
+    # (2026-11-27 at audit time). All other sources keep their
+    # relative priority order (sorted() is stable).
+    _spider_order = sorted(cfgs, key=lambda c: 0 if c[0] == "wex" else 1)
+    for _tag, _cfg, _base in _spider_order:
         cand = _cfg.get("spider", "")
         if not isinstance(cand, str) or not cand:
             continue
@@ -1408,32 +2034,31 @@ def main():
     final = {"spider": top_spider, "wallpaper": "https://t.mwm.moe/pc/",
              "lives": lives, "sites": sites, "parses": parses,
              "flags": flags, "ads": ads}
+    # 总和版同轮双产出 (2026-12-02 治理): mirror the SAME governed
+    # structure to tvbox-all.json and, in Actions, self-commit it
+    # (update.yml's commit step only handles the main product).
+    # This runs before the product write so the self-commit's
+    # pull --rebase sees a clean tree; every fuse above has
+    # already passed by this point, so an aborted run updates
+    # NEITHER file. Best-effort like the categories self-commit:
+    # a failure is logged loudly but must not take the product
+    # down with it.
+    if sync_all_output(final):
+        print(f"[done] {len(sites)} sites, {len(parses)} parses, "
+              f"{len(lives)} lives -> {ALL_OUTPUT} (总和版, 同批同步)")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            _all_self_commit()
+    else:
+        print(f"[all] WARNING: sync of {ALL_OUTPUT} failed; "
+              f"main product continues", file=sys.stderr)
     # Atomic write (audit high-12): write to a temp file in the same
     # directory, fsync, verify it parses back as JSON, then
     # os.replace() over the product. A crash mid-write can no longer
     # leave the subscribed product as a truncated JSON; on any
     # failure the old file stays untouched and the run errors out.
-    tmp_out = OUTPUT + ".tmp"
-    try:
-        with open(tmp_out, "w", encoding="ascii") as f:
-            json.dump(final, f, ensure_ascii=True, indent=1)
-            f.flush()
-            os.fsync(f.fileno())
-        with open(tmp_out, encoding="utf-8") as f:
-            check = json.load(f)
-        if not (isinstance(check, dict)
-                and isinstance(check.get("sites"), list)
-                and isinstance(check.get("parses"), list)
-                and isinstance(check.get("lives"), list)):
-            raise ValueError("written file failed structural check")
-        os.replace(tmp_out, OUTPUT)
-    except Exception as e:
-        try:
-            if os.path.exists(tmp_out):
-                os.remove(tmp_out)
-        except Exception:
-            pass
-        print(f"[abort] atomic write of {OUTPUT} failed ({e}); "
+    ok, err = _write_config_atomic(OUTPUT, final)
+    if not ok:
+        print(f"[abort] atomic write of {OUTPUT} failed ({err}); "
               f"keeping old file", file=sys.stderr)
         return 1
     print(f"[done] {len(sites)} sites, {len(parses)} parses, {len(lives)} lives -> {OUTPUT}")
