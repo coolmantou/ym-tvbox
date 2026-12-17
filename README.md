@@ -1,32 +1,33 @@
 # ym-tvbox（自用 Fork · 含精简版）
 
-> 本仓库 Fork 自 [YiMing918/ym-tvbox](https://github.com/YiMing918/ym-tvbox)，完整保留上游每日自动探活与安全熔断机制，并新增 **精选精简版 `tvbox_slim.json`**（每日自动同步生成，约 53 个高频影视/摸鱼儿免网盘 4K/动漫/短剧/直连源，界面更清爽）。
+> 本仓库 Fork 自 [YiMing918/ym-tvbox](https://github.com/YiMing918/ym-tvbox)，完整保留上游每日自动探活与安全熔断机制，并新增 **精选精简版 `tvbox_slim.json`**（每日自动同步生成，约 47 站，**0-`.so` 纯 Java 架构**，整合 [niubihu1/tvbox](https://github.com/niubihu1/tvbox) 牛虎免扫 4K/2K/短剧/动漫 + 肥猫纯 Java 源 + 10 个实测存活直连采集源 + 4 个精选直播源，手机 Fongmi 零闪退）。
 
-![更新](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E6%9B%B4%E6%96%B0-%E6%AF%8F%E6%97%A5%2005%3A30-brightgreen) ![精简版](https://img.shields.io/badge/%E7%B2%BE%E7%AE%80%E7%89%88-%E7%BA%A653%E7%AB%99-teal) ![完整版](https://img.shields.io/badge/%E5%AE%8C%E6%95%B4%E7%89%88-%E7%BA%A6220%E7%AB%99-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+![更新](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E6%9B%B4%E6%96%B0-%E6%AF%8F%E6%97%A5%2005%3A30-brightgreen) ![精简版](https://img.shields.io/badge/%E7%B2%BE%E7%AE%80%E7%89%88-%E7%BA%A647%E7%AB%99%20%C2%B7%200%20so-teal) ![完整版](https://img.shields.io/badge/%E5%AE%8C%E6%95%B4%E7%89%88-%E7%BA%A6220%E7%AB%99-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
 ### ⚡ 成品订阅地址（直接复制到 TVBox / 影视仓 / OK影视）
 
 | 版本 | 收录说明 | 直达查看 |
 | --- | --- | --- |
-| **精简版（推荐）** | 约 53 站：金牌、烧火、瓜子、独播、荐片、农民、厂长、摸鱼儿免网盘 4K（21 站）、立播4K、短剧、动漫 + 5 个直连采集兜底 | [国内加速](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json) · [Raw 直连](https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json) |
-| **完整版** | 约 220 站：全量多源聚合（含 4K 网盘、音乐、体育、听书、少儿等） | [国内加速](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json) · [Raw 直连](https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json) |
-| **分类多仓 / 总和版** | 同步上游新增的 27 条分类多仓（`tvbox-categories.json`）与总和版（`tvbox-all.json`） | [分类多仓](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox-categories.json) · [总和版](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox-all.json) |
+| **精简版（推荐）** | 约 47 站（**0 `.so` 纯 Java 防闪退**）：牛虎免扫 4K（8 站）+ 免扫 2K（9 站）+ 影视/短剧/动漫（14 站）+ 肥猫（6 站）+ 存活直连采集（10 站）+ 4 个精选直播源 | [Fastly 加速](https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json) · [Raw 直连](https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json) |
+| **完整版** | 约 220 站：全量多源聚合（含 4K 网盘、音乐、体育、听书、少儿等） | [Fastly 加速](https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json) · [Raw 直连](https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json) |
+| **分类多仓 / 总和版** | 同步上游新增的 27 条分类多仓（`tvbox-categories.json`）与总和版（`tvbox-all.json`） | [分类多仓](https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox-categories.json) · [总和版](https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox-all.json) |
 
 **精简版（推荐，点右侧图标一键复制）**：
 ```text
-https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json
+https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json
 ```
 
 **完整版（全量约 220 站）**：
 ```text
-https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
+https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 ```
 
 <details>
-<summary>展开查看 GitHub Raw 直连 & gh-proxy 备用加速地址</summary>
+<summary>展开查看 GitHub Raw 直连、gh-proxy & Gcore 备用加速地址</summary>
 
 - 精简版 Raw：`https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json`
 - 精简版 gh-proxy：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox_slim.json`
+- 精简版 Gcore：`https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json`
 - 完整版 Raw：`https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json`
 - 完整版 gh-proxy：`https://gh-proxy.com/https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/peter_tvbox_pro.json`
 - 分类多仓 Raw：`https://raw.githubusercontent.com/coolmantou/ym-tvbox/main/tvbox-categories.json`
@@ -38,7 +39,6 @@ https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 
 ## 目录
 
-- [直接用（打开就能复制）](#直接用打开就能复制)
 - [先分清两个地方](#先分清两个地方新手最容易懵的就是这条线)
 - [这是什么、成品里有什么](#这是什么成品里有什么)
 - [来源与原作者](#来源与原作者)
@@ -83,7 +83,7 @@ https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 ## 这是什么、成品里有什么
 
 - **主要产物文件**（均由每日 Actions 自动同步生成，按需填入 App）：
-  - **精简版 `tvbox_slim.json`（推荐日常看片）**：从完整版中精选约 53 个高频影视/摸鱼儿免网盘 4K/动漫/短剧/秒播源 + 5 个 Type 1 直连采集兜底，保留完整 `spider`、`lives`、`parses`、`flags`、`ads`，菜单干净不杂乱（筛选规则见 `build_slim.py`）。
+  - **精简版 `tvbox_slim.json`（推荐日常看片）**：**0-`.so` 纯 Java 版**（规避原生 `.so` 保护壳冲突导致 Fongmi 闪退），精选约 47 站（牛虎 `niubihu1/tvbox` 免扫 4K/2K/短剧/动漫 31 站 + 肥猫纯 Java 6 站 + 实测存活 Type 1 直连采集 10 站），直播源精选保留 4 个（`直播·IPv4`、`综合直播`、`live`、`全球直播(Global2)`），所有非直连站点均标注上游来源，菜单干净清爽（规则见 `build_slim.py`）。
   - **完整版 `peter_tvbox_pro.json`**：全量多源聚合成品，覆盖全部约 220 个站点（另同步上游 `tvbox-all.json` 总和版与 `tvbox-categories.json` 分类多仓）。
 - **sites（站点）**：219 条（上限约 220，随上游每日浮动）——采集站（走资源站接口的）23 个 + 爬虫站（走解析规则抓取的）196 个，覆盖影视 / 4K / 动漫 / 短剧 / 体育 / 音乐 / 少儿 / 直播 / 网盘等类目（逐类名单见下方「收录内容」；精确数字以仓库内 `peter_tvbox_pro.json` 本体为准）。
 - **lives（直播源）**：8 个直播频道列表源。
@@ -145,7 +145,7 @@ https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 
 | 文件 | 用途 | 谁需要 |
 | --- | --- | --- |
-| 精简版配置（[tvbox_slim.json](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json)） | 精选约 53 站（含摸鱼儿 21 个免网盘 4K 源），清爽不臃肿，每天自动更新（直接填网址，不用下载） | 日常看片（推荐） |
+| 精简版配置（[tvbox_slim.json](https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/tvbox_slim.json)） | 精选约 47 站（0-`.so` 纯 Java，牛虎免扫 4K/2K + 肥猫 + 10 存活直连 + 4 直播），每天自动更新 | 日常看片（推荐） |
 | 完整版配置（[peter_tvbox_pro.json](https://gcore.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json)） | 全量约 220 站，含网盘/体育/音乐/少儿等，每天自动更新（不用下载） | 需要全量站点的人 |
 | `ym-tvbox-deploy-*.zip`（在 Releases 里） | 整仓**存档 / 迁移快照**：哪天想把整套东西搬走、或离线留底时用；解压能看到成品 JSON + 合并脚本 + 工作流文件 | 想留底 / 迁移的人 |
 | `SHA256SUMS.txt`（在 Releases 里，和 zip 放一起） | 校验文件：里面写着 zip 的 SHA-256 指纹，下载后可核对文件有没有损坏或被调包 | 下了 zip 的人 |
