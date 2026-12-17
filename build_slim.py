@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -13,21 +14,22 @@ from pathlib import Path
 SRC_PATH = Path("peter_tvbox_pro.json")
 OUT_PATH = Path("tvbox_slim.json")
 MIN_SITES = 10
+INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\s]+")
 
 # (优先匹配的 key, 显示名称, 备选 api 匹配列表)
+# 仅保留 my(摸鱼儿，单一 FishGuard.so) + fm(肥猫，纯 Java 无 so) + seed(直连无 jar)，
+# 避免与 wex(wexguard.so) 双原生 .so 保护壳同时加载导致 Fongmi 闪退。
 SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("fm_csp_Jpys", "金牌影视", ("csp_Jpys",)),
     ("fm_csp_SaoHuo", "烧火影视", ("csp_SaoHuo",)),
     ("my_SaoHuo", "烧火影视(备用)", ()),
     ("fm_csp_Gz360", "瓜子影视", ("csp_Gz360",)),
-    ("wex_WexAiGuaZi", "瓜子影视(秒播)", ("csp_WexAiGuaZiGuard",)),
+    ("my_Guazi", "瓜子影视(备用)", ("csp_Guazi",)),
     ("my_Duboku", "独播库", ("csp_Duboku",)),
-    ("wex_WexAiDuBoKu", "独播库(秒播)", ("csp_WexAiDuBoKuGuard",)),
     ("fm_荐片", "荐片影视", ("csp_Jianpian",)),
-    ("wex_賤賤", "荐片影视(秒播)", ("csp_WexAiJianPianGuard",)),
+    ("my_Jianpian", "荐片磁力", ()),
     ("my_Wwys", "农民/糯米影视", ("csp_Wwys",)),
     ("my_TvDy", "天堂影视", ("csp_TvDy",)),
-    ("wex_AiNewDuoDuo", "多多影视(4K)", ("csp_AiNewDuoDuoGuard",)),
     # 摸鱼儿（my）免网盘直连 4K 片源（21 站）
     ("my_bl", "摆烂4K", ()),
     ("my_jz", "煮雪4K", ()),
@@ -50,18 +52,17 @@ SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("my_素笺", "素笺4K", ()),
     ("my_长泽", "长泽4K", ()),
     ("my_云岫", "云岫4K", ()),
-    ("wex_DuanJuAiXingYa", "星芽短剧", ("csp_DuanJuAiXingYaGuard",)),
-    ("wex_ManJuAiHeMa", "河马短剧", ("csp_ManJuAiHeMaGuard",)),
+    ("my_HonHon", "红红短剧", ("csp_HonHon",)),
     ("my_DJHub", "短剧聚合", ("csp_DJHub",)),
     ("fm_csp_Dm84", "动漫巴士", ("csp_Dm84",)),
-    ("wex_AnimeXiFan", "稀饭动漫", ("csp_AnimeXiFanGuard",)),
-    ("wex_AnimeCiYuanCheng", "次元城动漫", ("csp_AnimeCiYuanChengGuard",)),
+    ("my_XingHui", "星绘动漫", ("csp_XingHui",)),
+    ("my_XgAnime", "西瓜动漫", ("csp_XgAnime",)),
     ("seed_mdzy", "魔都动漫(直连)", ()),
     ("my_CZ", "厂长影视", ("csp_CZ",)),
     ("my_Libvio", "立播4K(海外剧)", ("csp_Libvio",)),
-    ("wex_WexAiWenCai", "文才影视(秒播)", ("csp_WexAiWenCaiGuard",)),
-    ("wex_WexAiReBo", "热播影视(秒播)", ("csp_WexAiReBoGuard",)),
-    ("wex_WexHanXiaoQuan", "韩剧秒播", ("csp_WexAiHanXiaoQuanGuard",)),
+    ("my_wencai", "文才影视", ("csp_WenCai",)),
+    ("my_Rebo", "热播影视", ("csp_AppRJ",)),
+    ("my_fishhxq", "韩圈影视", ("csp_FishHxq",)),
     ("fm_csp_SP360", "360官源", ("csp_SP360",)),
     ("seed_bfzy", "暴风资源(直连)", ()),
     ("seed_lzzy", "量子资源(直连)", ()),
@@ -127,6 +128,10 @@ def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
     return picked, missing
 
 
+def clean_jar_url(value: str) -> str:
+    return INVISIBLE_RE.sub("", value)
+
+
 def atomic_write_json(path: Path, data: dict) -> None:
     payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     json.loads(payload)
@@ -171,6 +176,8 @@ def main() -> int:
             continue
         item = copy.deepcopy(match)
         item["name"] = display_name
+        if isinstance(item.get("jar"), str):
+            item["jar"] = clean_jar_url(item["jar"])
         picked.append(item)
         if item.get("key"):
             used_keys.add(item["key"])
@@ -182,9 +189,19 @@ def main() -> int:
         )
         return 0
 
+    # 全局 spider 切为 my 主 jar（避免加载无关的 wexguard.so），并去掉与全局 spider 重复的站点 jar 字段
+    my_spider = next(
+        (s["jar"] for s in picked if s.get("key", "").startswith("my_") and s.get("jar")),
+        "",
+    )
+    global_spider = my_spider or clean_jar_url(str(src.get("spider", "")))
+    for s in picked:
+        if s.get("jar") == global_spider:
+            s.pop("jar", None)
+
     picked_lives, missing_lives = select_lives(src.get("lives", []))
     out = {
-        "spider": src.get("spider", ""),
+        "spider": global_spider,
         "wallpaper": src.get("wallpaper", ""),
         "lives": picked_lives,
         "sites": picked,
