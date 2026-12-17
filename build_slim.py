@@ -16,7 +16,6 @@ MIN_SITES = 10
 
 # (优先匹配的 key, 显示名称, 备选 api 匹配列表)
 SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
-    ("my_Douban", "豆瓣片单(首页)", ("csp_PianDan", "csp_Douban")),
     ("fm_csp_Jpys", "金牌影视", ("csp_Jpys",)),
     ("fm_csp_SaoHuo", "烧火影视", ("csp_SaoHuo",)),
     ("my_SaoHuo", "烧火影视(备用)", ()),
