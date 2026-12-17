@@ -34,6 +34,16 @@
   ],
   "sites": [
     {
+      "key": "咕噜",
+      "name": "咕噜4K(牛虎)",
+      "type": 3,
+      "api": "csp_Gulu",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1
+    },
+    {
       "key": "橘汁",
       "name": "橘汁4K(牛虎)",
       "type": 3,
@@ -199,16 +209,6 @@
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 0,
-      "changeable": 1
-    },
-    {
-      "key": "咕噜",
-      "name": "咕噜2K(牛虎)",
-      "type": 3,
-      "api": "csp_Gulu",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
       "changeable": 1
     },
     {
