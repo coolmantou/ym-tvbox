@@ -20,50 +20,54 @@ INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\s]+")
 
 # 牛虎（niubihu1/tvbox，纯 Java 0-.so spider）精选规则：(原 key, 显示名称)
 NIUBIHU_RULES: list[tuple[str, str]] = [
-    # 免扫 4K（8 站）
-    ("半日99", "半日4K"),
-    ("橘汁", "橘汁4K"),
-    ("蓝鹰", "蓝鹰4K"),
-    ("魔方", "魔方4K"),
-    ("王子", "王子4K"),
-    ("天堂", "天堂4K"),
-    ("苹果", "苹果4K"),
-    ("华谊", "华谊4K"),
-    # 免扫 2K & 高口碑影视（12 站）
-    ("金牌影视", "金牌影视"),
-    ("独播影视", "独播影视"),
-    ("瓜子影视", "瓜子影视"),
-    ("CZ", "厂长影视"),
-    ("河豚影视", "河豚2K"),
-    ("热播影视", "热播2K"),
-    ("一起看影视", "一起看2K"),
-    ("多多影视", "多多2K"),
-    ("韩圈", "韩圈2K"),
-    ("剧圈99", "剧圈2K"),
-    ("可可影视", "可可影视"),
-    ("看剧", "看剧影视"),
+    # 免扫 4K（8 站，双端通用优先，App99/AppDrama 靠后）
+    ("橘汁", "橘汁4K(牛虎)"),
+    ("蓝鹰", "蓝鹰4K(牛虎)"),
+    ("魔方", "魔方4K(牛虎)"),
+    ("王子", "王子4K(牛虎)"),
+    ("半日99", "半日4K(牛虎)"),
+    ("天堂", "天堂4K(牛虎)"),
+    ("苹果", "苹果4K(牛虎)"),
+    ("华谊", "华谊4K(牛虎)"),
+    # 免扫 2K 全套（9 站）
+    ("河豚影视", "河豚2K(牛虎)"),
+    ("热播影视", "热播2K(牛虎)"),
+    ("一起看影视", "一起看2K(牛虎)"),
+    ("咕噜", "咕噜2K(牛虎)"),
+    ("多多影视", "多多2K(牛虎)"),
+    ("大马猴影视", "大马猴2K(牛虎)"),
+    ("韩圈", "韩圈2K(牛虎)"),
+    ("师兄", "师兄2K(牛虎)"),
+    ("剧圈99", "剧圈2K(牛虎)"),
+    # 高口碑影视（6 站）
+    ("金牌影视", "金牌影视(牛虎)"),
+    ("独播影视", "独播影视(牛虎)"),
+    ("瓜子影视", "瓜子影视(牛虎)"),
+    ("CZ", "厂长影视(牛虎)"),
+    ("可可影视", "可可影视(牛虎)"),
+    ("看剧", "看剧影视(牛虎)"),
     # 短剧（4 站）
-    ("七猫短剧", "七猫短剧"),
-    ("河马短剧", "河马短剧"),
-    ("星芽短剧", "星芽短剧"),
-    ("围观短剧", "围观短剧"),
+    ("七猫短剧", "七猫短剧(牛虎)"),
+    ("河马短剧", "河马短剧(牛虎)"),
+    ("星芽短剧", "星芽短剧(牛虎)"),
+    ("围观短剧", "围观短剧(牛虎)"),
     # 动漫（4 站）
-    ("稀饭动漫", "稀饭动漫"),
-    ("赏月动漫", "赏月动漫"),
-    ("巴士动漫", "巴士动漫"),
-    ("漫国动漫", "漫国动漫"),
+    ("稀饭动漫", "稀饭动漫(牛虎)"),
+    ("赏月动漫", "赏月动漫(牛虎)"),
+    ("巴士动漫", "巴士动漫(牛虎)"),
+    ("漫国动漫", "漫国动漫(牛虎)"),
 ]
 
 # 本地 peter_tvbox_pro.json 精选规则：(优先匹配的 key, 显示名称, 备选 api 匹配列表)
 # 仅保留 fm(肥猫，纯 Java 0-.so) + 实测国内直连存活的 seed_(无 jar 0-.so)，
 # 彻底排除 my(FishGuard.so) 与 wex(wexguard.so)，全平台 0 闪退。
 SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
-    ("fm_csp_SaoHuo", "烧火影视", ("csp_SaoHuo",)),
-    ("fm_荐片", "荐片影视", ("csp_Jianpian",)),
+    ("fm_csp_SaoHuo", "烧火影视(肥猫)", ("csp_SaoHuo",)),
+    ("fm_荐片", "荐片影视(肥猫)", ("csp_Jianpian",)),
     ("fm_csp_Jpys", "金牌影视(肥猫)", ("csp_Jpys",)),
     ("fm_csp_Gz360", "瓜子影视(肥猫)", ("csp_Gz360",)),
-    ("fm_csp_Dm84", "动漫巴士", ("csp_Dm84",)),
-    ("fm_csp_SP360", "360官源", ("csp_SP360",)),
+    ("fm_csp_Dm84", "动漫巴士(肥猫)", ("csp_Dm84",)),
+    ("fm_csp_SP360", "360官源(肥猫)", ("csp_SP360",)),
     # 实测国内直连秒开的 Type 1 采集源（已清理超时的暴风/量子/非凡/索尼/极速）
     ("seed_hyzy", "虎牙资源(直连)", ()),
     ("seed_hhzy", "豪华资源(直连)", ()),
@@ -138,21 +142,24 @@ def clean_jar_url(value: str) -> str:
 
 
 def fetch_niubihu() -> tuple[str, list[dict]]:
-    """拉取 niubihu1/tvbox 主配置（纯 Java 0-.so），失败时优雅降级返回空。"""
-    try:
-        req = urllib.request.Request(NIUBIHU_URL, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=15) as r:
-            raw = r.read().decode("utf-8", errors="replace").lstrip("\ufeff")
-        cleaned = re.sub(r"(?m)^\s*//.*$", "", raw)
-        data = json.loads(cleaned)
-        spider = clean_jar_url(str(data.get("spider", "")))
-        sites = data.get("sites", [])
-        if not isinstance(sites, list) or not spider:
-            return "", []
-        return spider, sites
-    except Exception as e:
-        print(f"[slim-warn] fetch niubihu1 failed (degrading to local fm+seed): {e}", file=sys.stderr)
-        return "", []
+    """拉取 niubihu1/tvbox 主配置（纯 Java 0-.so），带重试，失败时优雅降级返回空。"""
+    last_err: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            req = urllib.request.Request(NIUBIHU_URL, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                raw = r.read().decode("utf-8", errors="replace").lstrip("\ufeff")
+            cleaned = re.sub(r"(?m)^\s*//.*$", "", raw)
+            data = json.loads(cleaned)
+            spider = clean_jar_url(str(data.get("spider", "")))
+            sites = data.get("sites", [])
+            if not isinstance(sites, list) or not spider:
+                return "", []
+            return spider, sites
+        except Exception as e:
+            last_err = e
+    print(f"[slim-warn] fetch niubihu1 failed after 3 tries (degrading to local fm+seed): {last_err}", file=sys.stderr)
+    return "", []
 
 
 def atomic_write_json(path: Path, data: dict) -> None:
