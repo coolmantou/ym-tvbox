@@ -72,6 +72,45 @@ SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("fm_config", "网盘配置中心", ("csp_Config",)),
 ]
 
+# 精简版保留的直播源白名单：(优先匹配的名称列表, 备选 url 子串)
+SLIM_LIVE_RULES: list[tuple[tuple[str, ...], str]] = [
+    (("直播·IPv4", "直播IPv4"), "live.zbds.top/tv/iptv4.txt"),
+    (("综合直播",), "193.123.86.190:14888/TV/iptv.php"),
+    (("live",), "xhztv.top/xhz/live.txt"),
+]
+
+
+def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
+    picked: list[dict] = []
+    used_indices: set[int] = set()
+    missing: list[str] = []
+
+    for names, url_hint in SLIM_LIVE_RULES:
+        match_idx = next(
+            (
+                idx
+                for idx, item in enumerate(lives)
+                if idx not in used_indices and item.get("name") in names
+            ),
+            None,
+        )
+        if match_idx is None and url_hint:
+            match_idx = next(
+                (
+                    idx
+                    for idx, item in enumerate(lives)
+                    if idx not in used_indices and url_hint in str(item.get("url", ""))
+                ),
+                None,
+            )
+        if match_idx is None:
+            missing.append(names[0])
+            continue
+        picked.append(copy.deepcopy(lives[match_idx]))
+        used_indices.add(match_idx)
+
+    return picked, missing
+
 
 def atomic_write_json(path: Path, data: dict) -> None:
     payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
@@ -128,19 +167,22 @@ def main() -> int:
         )
         return 0
 
+    picked_lives, missing_lives = select_lives(src.get("lives", []))
     out = {
         "spider": src.get("spider", ""),
         "wallpaper": src.get("wallpaper", ""),
-        "lives": src.get("lives", []),
+        "lives": picked_lives,
         "sites": picked,
         "parses": src.get("parses", []),
         "flags": src.get("flags", []),
         "ads": src.get("ads", []),
     }
     atomic_write_json(OUT_PATH, out)
-    print(f"[slim-done] {len(picked)} sites -> {OUT_PATH}")
+    print(f"[slim-done] {len(picked)} sites, {len(picked_lives)} lives -> {OUT_PATH}")
     if missing:
         print(f"[slim-skip] not found in upstream this run: {', '.join(missing)}")
+    if missing_lives:
+        print(f"[slim-live-skip] not found in upstream this run: {', '.join(missing_lives)}")
     return 0
 
 
