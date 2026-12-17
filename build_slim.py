@@ -141,10 +141,10 @@ def clean_jar_url(value: str) -> str:
     return INVISIBLE_RE.sub("", value)
 
 
-def fetch_niubihu() -> tuple[str, list[dict]]:
-    """拉取 niubihu1/tvbox 主配置（纯 Java 0-.so），带重试，失败时优雅降级返回空。"""
+def fetch_niubihu() -> dict | None:
+    """拉取 niubihu1/tvbox 主配置（纯 Java 0-.so），带重试，失败时优雅降级返回 None。"""
     last_err: Exception | None = None
-    for attempt in range(1, 4):
+    for _ in range(3):
         try:
             req = urllib.request.Request(NIUBIHU_URL, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -154,12 +154,13 @@ def fetch_niubihu() -> tuple[str, list[dict]]:
             spider = clean_jar_url(str(data.get("spider", "")))
             sites = data.get("sites", [])
             if not isinstance(sites, list) or not spider:
-                return "", []
-            return spider, sites
+                return None
+            data["spider"] = spider
+            return data
         except Exception as e:
             last_err = e
     print(f"[slim-warn] fetch niubihu1 failed after 3 tries (degrading to local fm+seed): {last_err}", file=sys.stderr)
-    return "", []
+    return None
 
 
 def atomic_write_json(path: Path, data: dict) -> None:
@@ -191,25 +192,26 @@ def main() -> int:
     used_keys: set[str] = set()
     missing: list[str] = []
 
-    # 1. 优先整合牛虎（niubihu1/tvbox）纯 Java 0-.so 精选源
-    niubihu_spider, niubihu_sites = fetch_niubihu()
-    if niubihu_sites:
-        nh_by_key = {s.get("key"): s for s in niubihu_sites if s.get("key")}
+    # 1. 优先整合牛虎（niubihu1/tvbox）纯 Java 0-.so 精选源（保留原始 key，不破坏爬虫内部回调）
+    nh_data = fetch_niubihu()
+    niubihu_spider = nh_data["spider"] if nh_data else ""
+    if nh_data:
+        nh_by_key = {s.get("key"): s for s in nh_data.get("sites", []) if s.get("key")}
         for orig_key, display_name in NIUBIHU_RULES:
             match = nh_by_key.get(orig_key)
             if match is None:
                 missing.append(f"{display_name}(nh:{orig_key})")
                 continue
             item = copy.deepcopy(match)
-            new_key = f"nh_{orig_key}"
-            item["key"] = new_key
+            site_key = orig_key if orig_key not in used_keys else f"nh_{orig_key}"
+            item["key"] = site_key
             item["name"] = display_name
             if isinstance(item.get("jar"), str) and item["jar"].strip():
                 item["jar"] = clean_jar_url(item["jar"])
             else:
                 item.pop("jar", None)
             picked.append(item)
-            used_keys.add(new_key)
+            used_keys.add(site_key)
 
     # 2. 追加本地 peter_tvbox_pro.json 中的肥猫(纯 Java 0-.so) + 存活直连采集源
     for key, display_name, fallback_apis in SLIM_RULES:
@@ -251,15 +253,23 @@ def main() -> int:
             s.pop("jar", None)
 
     picked_lives, missing_lives = select_lives(src.get("lives", []))
-    out = {
+    out: dict = {
         "spider": global_spider,
         "wallpaper": src.get("wallpaper", ""),
-        "lives": picked_lives,
-        "sites": picked,
-        "parses": src.get("parses", []),
-        "flags": src.get("flags", []),
-        "ads": src.get("ads", []),
     }
+    if nh_data:
+        for extra_key in ("danmaku",):
+            if nh_data.get(extra_key):
+                out[extra_key] = nh_data[extra_key]
+    out["lives"] = picked_lives
+    out["sites"] = picked
+    out["parses"] = (nh_data.get("parses") if nh_data and nh_data.get("parses") else src.get("parses", []))
+    if nh_data:
+        for extra_key in ("rules", "doh", "ijk"):
+            if nh_data.get(extra_key):
+                out[extra_key] = nh_data[extra_key]
+    out["flags"] = (nh_data.get("flags") if nh_data and nh_data.get("flags") else src.get("flags", []))
+    out["ads"] = src.get("ads", [])
     atomic_write_json(OUT_PATH, out)
     print(f"[slim-done] {len(picked)} sites, {len(picked_lives)} lives -> {OUT_PATH}")
     if missing:
