@@ -82,11 +82,9 @@ SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("seed_mdzy", "魔都动漫(直连)", ()),
 ]
 
-# 精简版保留的直播源白名单：(优先匹配的名称列表, 备选 url 子串)
-SLIM_LIVE_RULES: list[tuple[tuple[str, ...], str]] = [
-    (("直播·IPv4", "直播IPv4"), "live.zbds.top/tv/iptv4.txt"),
-    (("综合直播",), "193.123.86.190:14888/TV/iptv.php"),
-    (("live",), "xhztv.top/xhz/live.txt"),
+# 精简版保留的直播源白名单：(优先匹配的名称列表, 备选 url 子串, 显示名称)
+SLIM_LIVE_RULES: list[tuple[tuple[str, ...], str, str]] = [
+    (("直播·IPv4", "直播IPv4"), "live.zbds.top/tv/iptv4.txt", "综合直播"),
 ]
 
 # 精简版额外追加的自定义直播源
@@ -105,7 +103,7 @@ def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
     used_indices: set[int] = set()
     missing: list[str] = []
 
-    for names, url_hint in SLIM_LIVE_RULES:
+    for names, url_hint, display_name in SLIM_LIVE_RULES:
         match_idx = next(
             (
                 idx
@@ -124,9 +122,12 @@ def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
                 None,
             )
         if match_idx is None:
-            missing.append(names[0])
+            missing.append(display_name or names[0])
             continue
-        picked.append(copy.deepcopy(lives[match_idx]))
+        item = copy.deepcopy(lives[match_idx])
+        if display_name:
+            item["name"] = display_name
+        picked.append(item)
         used_indices.add(match_idx)
 
     existing_urls = {str(item.get("url", "")) for item in picked}
