@@ -79,6 +79,16 @@ SLIM_LIVE_RULES: list[tuple[tuple[str, ...], str]] = [
     (("live",), "xhztv.top/xhz/live.txt"),
 ]
 
+# 精简版额外追加的自定义直播源
+CUSTOM_SLIM_LIVES: list[dict] = [
+    {
+        "name": "全球直播(Global2)",
+        "type": 0,
+        "url": "https://www.shebushe.com/m3u/Global2.m3u",
+        "ua": "okhttp/3.15",
+    },
+]
+
 
 def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
     picked: list[dict] = []
@@ -108,6 +118,12 @@ def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
             continue
         picked.append(copy.deepcopy(lives[match_idx]))
         used_indices.add(match_idx)
+
+    existing_urls = {str(item.get("url", "")) for item in picked}
+    for custom in CUSTOM_SLIM_LIVES:
+        if str(custom.get("url", "")) not in existing_urls:
+            picked.append(copy.deepcopy(custom))
+            existing_urls.add(str(custom.get("url", "")))
 
     return picked, missing
 
