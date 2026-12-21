@@ -34,7 +34,7 @@ NIUBIHU_RULES: list[tuple[str, str]] = [
     # 免扫 2K 其余站点（8 站）
     ("河豚影视", "河豚2K(牛虎)"),
     ("热播影视", "热播2K(牛虎)"),
-    ("一起看影视", "一起看2K(牛虎)"),
+    ("一起影视", "一起看2K(牛虎)"),
     ("多多影视", "多多2K(牛虎)"),
     ("大马猴影视", "大马猴2K(牛虎)"),
     ("韩圈", "韩圈2K(牛虎)"),
@@ -62,14 +62,18 @@ NIUBIHU_RULES: list[tuple[str, str]] = [
 # 本地 peter_tvbox_pro.json 精选规则：(优先匹配的 key, 显示名称, 备选 api 匹配列表)
 # 仅保留 fm(肥猫，纯 Java 0-.so) + 实测国内直连存活的 seed_(无 jar 0-.so)，
 # 彻底排除 my(FishGuard.so) 与 wex(wexguard.so)，全平台 0 闪退。
-SLIM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
+# 顺序：肥猫放前面 -> 牛虎放中间 -> 直连放后面。
+FM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("fm_csp_SaoHuo", "烧火影视(肥猫)", ("csp_SaoHuo",)),
     ("fm_荐片", "荐片影视(肥猫)", ("csp_Jianpian",)),
     ("fm_csp_Jpys", "金牌影视(肥猫)", ("csp_Jpys",)),
     ("fm_csp_Gz360", "瓜子影视(肥猫)", ("csp_Gz360",)),
     ("fm_csp_Dm84", "动漫巴士(肥猫)", ("csp_Dm84",)),
     ("fm_csp_SP360", "360官源(肥猫)", ("csp_SP360",)),
-    # 实测国内直连秒开的 Type 1 采集源（已清理超时的暴风/量子/非凡/索尼/极速）
+]
+
+# 实测国内直连秒开的 Type 1 采集源（已清理超时的暴风/量子/非凡/索尼/极速）
+SEED_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("seed_hyzy", "虎牙资源(直连)", ()),
     ("seed_hhzy", "豪华资源(直连)", ()),
     ("seed_gszy", "光速资源(直连)", ()),
@@ -181,42 +185,15 @@ def atomic_write_json(path: Path, data: dict) -> None:
         raise
 
 
-def main() -> int:
-    if not SRC_PATH.is_file():
-        print(f"[slim-error] missing source file: {SRC_PATH}", file=sys.stderr)
-        return 1
-
-    src = json.loads(SRC_PATH.read_text(encoding="utf-8"))
-    sites = src.get("sites", [])
-    by_key = {s.get("key"): s for s in sites if s.get("key")}
-
-    picked: list[dict] = []
-    used_keys: set[str] = set()
-    missing: list[str] = []
-
-    # 1. 优先整合牛虎（niubihu1/tvbox）纯 Java 0-.so 精选源（保留原始 key，不破坏爬虫内部回调）
-    nh_data = fetch_niubihu()
-    niubihu_spider = nh_data["spider"] if nh_data else ""
-    if nh_data:
-        nh_by_key = {s.get("key"): s for s in nh_data.get("sites", []) if s.get("key")}
-        for orig_key, display_name in NIUBIHU_RULES:
-            match = nh_by_key.get(orig_key)
-            if match is None:
-                missing.append(f"{display_name}(nh:{orig_key})")
-                continue
-            item = copy.deepcopy(match)
-            site_key = orig_key if orig_key not in used_keys else f"nh_{orig_key}"
-            item["key"] = site_key
-            item["name"] = display_name
-            if isinstance(item.get("jar"), str) and item["jar"].strip():
-                item["jar"] = clean_jar_url(item["jar"])
-            else:
-                item.pop("jar", None)
-            picked.append(item)
-            used_keys.add(site_key)
-
-    # 2. 追加本地 peter_tvbox_pro.json 中的肥猫(纯 Java 0-.so) + 存活直连采集源
-    for key, display_name, fallback_apis in SLIM_RULES:
+def pick_local_rules(
+    rules: list[tuple[str, str, tuple[str, ...]]],
+    sites: list[dict],
+    by_key: dict[str, dict],
+    used_keys: set[str],
+    missing: list[str],
+) -> list[dict]:
+    result: list[dict] = []
+    for key, display_name, fallback_apis in rules:
         match = by_key.get(key)
         if match is None and fallback_apis:
             for api_name in fallback_apis:
@@ -233,9 +210,53 @@ def main() -> int:
         item["name"] = display_name
         if isinstance(item.get("jar"), str):
             item["jar"] = clean_jar_url(item["jar"])
-        picked.append(item)
+        result.append(item)
         if item.get("key"):
             used_keys.add(item["key"])
+    return result
+
+
+def main() -> int:
+    if not SRC_PATH.is_file():
+        print(f"[slim-error] missing source file: {SRC_PATH}", file=sys.stderr)
+        return 1
+
+    src = json.loads(SRC_PATH.read_text(encoding="utf-8"))
+    sites = src.get("sites", [])
+    by_key = {s.get("key"): s for s in sites if s.get("key")}
+
+    picked: list[dict] = []
+    used_keys: set[str] = set()
+    missing: list[str] = []
+
+    # 1. 肥猫系列放最前（纯 Java 0-.so，稳定主 jar）
+    picked.extend(pick_local_rules(FM_RULES, sites, by_key, used_keys, missing))
+
+    # 2. 牛虎系列放中间（niubihu1/tvbox，纯 Java 0-.so，保留原始 key，显式挂独立 jar 避免 tuoguanyun 轮换拖垮肥猫）
+    nh_data = fetch_niubihu()
+    niubihu_spider = nh_data["spider"] if nh_data else ""
+    if nh_data:
+        nh_by_key = {s.get("key"): s for s in nh_data.get("sites", []) if s.get("key")}
+        for orig_key, display_name in NIUBIHU_RULES:
+            match = nh_by_key.get(orig_key)
+            if match is None:
+                missing.append(f"{display_name}(nh:{orig_key})")
+                continue
+            item = copy.deepcopy(match)
+            site_key = orig_key if orig_key not in used_keys else f"nh_{orig_key}"
+            item["key"] = site_key
+            item["name"] = display_name
+            if isinstance(item.get("jar"), str) and item["jar"].strip():
+                item["jar"] = clean_jar_url(item["jar"])
+            elif niubihu_spider and str(item.get("api", "")).startswith("csp_"):
+                item["jar"] = niubihu_spider
+            else:
+                item.pop("jar", None)
+            picked.append(item)
+            used_keys.add(site_key)
+
+    # 3. 直连采集源放最后（Type 1 CMS JSON，无 jar 0-.so）
+    picked.extend(pick_local_rules(SEED_RULES, sites, by_key, used_keys, missing))
 
     if len(picked) < MIN_SITES:
         print(
@@ -244,12 +265,12 @@ def main() -> int:
         )
         return 0
 
-    # 全局 spider 优先使用牛虎纯 Java jar，否则回退肥猫纯 Java jar（整份配置 0 个 .so）
+    # 全局 spider 优先使用稳定的肥猫纯 Java jar（避免牛虎每日轮换 PNG 失效时拖垮全局配置）
     fm_spider = next(
         (s["jar"] for s in picked if s.get("key", "").startswith("fm_") and s.get("jar")),
         "",
     )
-    global_spider = niubihu_spider or fm_spider or clean_jar_url(str(src.get("spider", "")))
+    global_spider = fm_spider or niubihu_spider or clean_jar_url(str(src.get("spider", "")))
     for s in picked:
         if s.get("jar") == global_spider:
             s.pop("jar", None)
