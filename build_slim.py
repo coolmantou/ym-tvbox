@@ -88,7 +88,7 @@ SEED_RULES: list[tuple[str, str, tuple[str, ...]]] = [
 
 # 精简版保留的直播源白名单：(优先匹配的名称列表, 备选 url 子串, 显示名称)
 SLIM_LIVE_RULES: list[tuple[tuple[str, ...], str, str]] = [
-    (("直播·IPv4", "直播IPv4"), "live.zbds.top/tv/iptv4.txt", "综合直播"),
+    (("live",), "xhztv.top/xhz/live.txt", "live"),
 ]
 
 # 精简版额外追加的自定义直播源

@@ -4,10 +4,13 @@
   "danmaku": "http://127.0.0.1:9978/proxy?do=danmaku&name={name}&episode={episode}",
   "lives": [
     {
-      "name": "综合直播",
+      "name": "live",
       "type": 0,
-      "url": "https://live.zbds.top/tv/iptv4.txt",
-      "ua": "okhttp/3.15"
+      "url": "http://xhztv.top/xhz/live.txt",
+      "playerType": 1,
+      "ua": "okhttp/3.15",
+      "epg": "http://diyp.112114.xyz/?ch={name}&date={date}",
+      "logo": "https://epg.112114.xyz/logo/{name}.png"
     },
     {
       "name": "全球直播(Global2)",
