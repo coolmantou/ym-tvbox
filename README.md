@@ -35,7 +35,7 @@ https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 
 </details>
 
-**快捷入口**：[Actions 运行状态](https://github.com/coolmantou/ym-tvbox/actions) · [上游原仓库](https://github.com/YiMing918/ym-tvbox) · [原版教程](https://bk.ymaym.top/post/ym-tvbox-guide)
+**快捷入口**：[Actions 运行状态](https://github.com/coolmantou/ym-tvbox/actions) · [上游原仓库](https://github.com/YiMing918/ym-tvbox)
 ## 目录
 
 - [先分清两个地方](#先分清两个地方新手最容易懵的就是这条线)

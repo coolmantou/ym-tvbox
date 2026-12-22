@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -16,6 +17,7 @@ SRC_PATH = Path("peter_tvbox_pro.json")
 OUT_PATH = Path("tvbox_slim.json")
 NIUBIHU_URL = "https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
 MIN_SITES = 10
+MAX_FETCH_BYTES = 16 * 1024 * 1024
 INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\s]+")
 
 # 牛虎（niubihu1/tvbox，纯 Java 0-.so spider）精选规则：(原 key, 显示名称)
@@ -114,7 +116,7 @@ def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
             (
                 idx
                 for idx, item in enumerate(lives)
-                if idx not in used_indices and item.get("name") in names
+                if idx not in used_indices and isinstance(item, dict) and item.get("name") in names
             ),
             None,
         )
@@ -123,7 +125,7 @@ def select_lives(lives: list[dict]) -> tuple[list[dict], list[str]]:
                 (
                     idx
                     for idx, item in enumerate(lives)
-                    if idx not in used_indices and url_hint in str(item.get("url", ""))
+                    if idx not in used_indices and isinstance(item, dict) and url_hint in str(item.get("url", ""))
                 ),
                 None,
             )
@@ -149,25 +151,45 @@ def clean_jar_url(value: str) -> str:
     return INVISIBLE_RE.sub("", value)
 
 
+def _parse_json_lenient(raw: str) -> object:
+    raw = raw.lstrip("\ufeff")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        # 仅剥离不含引号的整行 // 注释，避免误伤字符串内容
+        lines = [
+            ln
+            for ln in raw.splitlines()
+            if not (ln.strip().startswith("//") and '"' not in ln and "'" not in ln)
+        ]
+        return json.loads("\n".join(lines), strict=False)
+
+
 def fetch_niubihu() -> dict | None:
-    """拉取 niubihu1/tvbox 主配置（纯 Java 0-.so），带重试，失败时优雅降级返回 None。"""
+    """拉取 niubihu1/tvbox 主配置（纯 Java 0-.so），带重试退避与大小上限，失败返回 None。"""
     last_err: Exception | None = None
-    for _ in range(3):
+    for attempt in range(3):
         try:
             req = urllib.request.Request(NIUBIHU_URL, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=20) as r:
-                raw = r.read().decode("utf-8", errors="replace").lstrip("\ufeff")
-            cleaned = re.sub(r"(?m)^\s*//.*$", "", raw)
-            data = json.loads(cleaned)
+                raw_bytes = r.read(MAX_FETCH_BYTES + 1)
+                if len(raw_bytes) > MAX_FETCH_BYTES:
+                    raise ValueError(f"niubihu1 config exceeds {MAX_FETCH_BYTES} bytes")
+                raw = raw_bytes.decode("utf-8", errors="replace")
+            data = _parse_json_lenient(raw)
+            if not isinstance(data, dict):
+                raise ValueError("niubihu1 config root is not a JSON object")
             spider = clean_jar_url(str(data.get("spider", "")))
             sites = data.get("sites", [])
             if not isinstance(sites, list) or not spider:
-                return None
+                raise ValueError("niubihu1 config missing sites list or spider")
             data["spider"] = spider
             return data
         except Exception as e:
             last_err = e
-    print(f"[slim-warn] fetch niubihu1 failed after 3 tries (degrading to local fm+seed): {last_err}", file=sys.stderr)
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+    print(f"[slim-warn] fetch niubihu1 failed after 3 tries: {last_err}", file=sys.stderr)
     return None
 
 
@@ -200,7 +222,11 @@ def pick_local_rules(
         if match is None and fallback_apis:
             for api_name in fallback_apis:
                 match = next(
-                    (s for s in sites if s.get("api") == api_name and s.get("key") not in used_keys),
+                    (
+                        s
+                        for s in sites
+                        if isinstance(s, dict) and s.get("api") == api_name and s.get("key") not in used_keys
+                    ),
                     None,
                 )
                 if match is not None:
@@ -223,8 +249,15 @@ def main() -> int:
         print(f"[slim-error] missing source file: {SRC_PATH}", file=sys.stderr)
         return 1
 
-    src = json.loads(SRC_PATH.read_text(encoding="utf-8"))
-    sites = src.get("sites", [])
+    try:
+        src = json.loads(SRC_PATH.read_text(encoding="utf-8-sig"))
+    except Exception as e:
+        print(f"[slim-error] invalid source file {SRC_PATH}: {e}", file=sys.stderr)
+        return 1
+    if not isinstance(src, dict) or not isinstance(src.get("sites"), list):
+        print(f"[slim-error] source file {SRC_PATH} missing sites list", file=sys.stderr)
+        return 1
+    sites = [s for s in src["sites"] if isinstance(s, dict)]
     by_key = {s.get("key"): s for s in sites if s.get("key")}
 
     picked: list[dict] = []
@@ -236,9 +269,25 @@ def main() -> int:
 
     # 2. 牛虎系列放中间（niubihu1/tvbox，纯 Java 0-.so，保留原始 key，显式挂独立 jar 避免 tuoguanyun 轮换拖垮肥猫）
     nh_data = fetch_niubihu()
+    if nh_data is None and OUT_PATH.is_file():
+        try:
+            prev = json.loads(OUT_PATH.read_text(encoding="utf-8-sig"))
+            if isinstance(prev, dict) and isinstance(prev.get("sites"), list) and prev["sites"]:
+                print(
+                    f"[slim-abort] niubihu1 unavailable; keeping previous {OUT_PATH} "
+                    f"({len(prev['sites'])} sites) to avoid wiping 28 nh sites",
+                    file=sys.stderr,
+                )
+                return 0
+        except Exception:
+            pass
     niubihu_spider = nh_data["spider"] if nh_data else ""
     if nh_data:
-        nh_by_key = {s.get("key"): s for s in nh_data.get("sites", []) if s.get("key")}
+        nh_by_key = {
+            s.get("key"): s
+            for s in nh_data.get("sites", [])
+            if isinstance(s, dict) and s.get("key")
+        }
         for orig_key, display_name in NIUBIHU_RULES:
             match = nh_by_key.get(orig_key)
             if match is None:
@@ -277,7 +326,9 @@ def main() -> int:
         if s.get("jar") == global_spider:
             s.pop("jar", None)
 
-    picked_lives, missing_lives = select_lives(src.get("lives", []))
+    picked_lives, missing_lives = select_lives(
+        src.get("lives", []) if isinstance(src.get("lives"), list) else []
+    )
     out: dict = {
         "spider": global_spider,
         "wallpaper": src.get("wallpaper", ""),
@@ -288,13 +339,19 @@ def main() -> int:
                 out[extra_key] = nh_data[extra_key]
     out["lives"] = picked_lives
     out["sites"] = picked
-    out["parses"] = (nh_data.get("parses") if nh_data and nh_data.get("parses") else src.get("parses", []))
+    nh_parses = nh_data.get("parses") if nh_data else None
+    out["parses"] = nh_parses if isinstance(nh_parses, list) and nh_parses else (
+        src.get("parses", []) if isinstance(src.get("parses"), list) else []
+    )
     if nh_data:
         for extra_key in ("rules", "doh", "ijk"):
             if nh_data.get(extra_key):
                 out[extra_key] = nh_data[extra_key]
-    out["flags"] = (nh_data.get("flags") if nh_data and nh_data.get("flags") else src.get("flags", []))
-    out["ads"] = src.get("ads", [])
+    nh_flags = nh_data.get("flags") if nh_data else None
+    out["flags"] = nh_flags if isinstance(nh_flags, list) and nh_flags else (
+        src.get("flags", []) if isinstance(src.get("flags"), list) else []
+    )
+    out["ads"] = src.get("ads", []) if isinstance(src.get("ads"), list) else []
     atomic_write_json(OUT_PATH, out)
     print(f"[slim-done] {len(picked)} sites, {len(picked_lives)} lives -> {OUT_PATH}")
     if missing:

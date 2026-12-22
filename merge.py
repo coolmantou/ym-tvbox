@@ -194,7 +194,7 @@ def urlopen(req, timeout):
         if _is_ssl_error(e):
             host = ""
             try:
-                host = urlsplit(req.full_url).hostname or ""
+                host = urlsplit(url).hostname or ""
             except Exception:
                 pass
             if host and host not in TLS_FAILED_HOSTS:
@@ -310,7 +310,7 @@ def fetch(url, timeout=25):
 
 
 def load_cfg(raw_bytes):
-    raw = raw_bytes.decode("utf-8", "ignore")
+    raw = raw_bytes.decode("utf-8", "ignore").lstrip("\ufeff")
     try:
         return json.loads(raw)
     except Exception:
@@ -477,9 +477,10 @@ def _cms_attempt(api):
     pages pass, and the old binary verdict dropped endpoints that were
     merely refusing the runner (403/429) or briefly unreachable.
     """
-    sep = "&" if "?" in api else "?"
+    base_api = api.split("#", 1)[0]
+    sep = "&" if "?" in base_api else "?"
     try:
-        req = urllib.request.Request(api + sep + "ac=list", headers=UA)
+        req = urllib.request.Request(base_api + sep + "ac=list", headers=UA)
         with urlopen(req, timeout=10) as r:
             body = r.read(65536).decode("utf-8", "ignore")
     except _BlockedURL as e:
@@ -714,6 +715,8 @@ def _live_attempt(url, ua, timeout):
         # 401/403/5xx: a server answered, so the address is not provably
         # dead (CDN/WAF blocks and upstream errors look exactly like this).
         return "uncertain", f"HTTP {e.code}"
+    except _BlockedURL as e:
+        return "dead", f"blocked address: {e.reason}"
     except urllib.error.URLError as e:
         reason = str(getattr(e, "reason", e))
         if _dns_is_dead(reason):
@@ -1459,6 +1462,17 @@ def _dep_attempt(url):
 # governance, not verification.
 # ---------------------------------------------------------------------------
 
+_INVISIBLE_JAR_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\s]+")
+_MD5_SPLIT_RE = re.compile(r"(?i);md5;")
+
+
+def _split_jar_pin(jar):
+    parts = _MD5_SPLIT_RE.split(jar, maxsplit=1)
+    base = _INVISIBLE_JAR_RE.sub("", parts[0])
+    pin = _INVISIBLE_JAR_RE.sub("", parts[1]).lower() if len(parts) > 1 else ""
+    return base, pin
+
+
 JAR_PINS = {}
 
 
@@ -1475,9 +1489,7 @@ def govern_jar(ns, inherited=False):
     jar = ns.get("jar")
     if not (isinstance(jar, str) and jar.startswith("http")):
         return True
-    parts = jar.split(";md5;")
-    base = parts[0].strip()
-    pin = parts[1].strip().lower() if len(parts) > 1 else ""
+    base, pin = _split_jar_pin(jar)
     if not pin and base in JAR_PINS:
         # Not truly unpinned: another site in this run carries the
         # pin for this exact jar — inherit it (checked before the
@@ -1523,12 +1535,9 @@ def collect_jar_pins(cfgs):
             if isinstance(s, dict) and isinstance(s.get("jar"), str):
                 cands.append(s["jar"])
         for jar in cands:
-            parts = jar.split(";md5;")
-            if len(parts) > 1:
-                base = parts[0].strip()
-                pin = parts[1].strip().lower()
-                if base and pin and base not in JAR_PINS:
-                    JAR_PINS[base] = pin
+            base, pin = _split_jar_pin(jar)
+            if base and pin and base not in JAR_PINS:
+                JAR_PINS[base] = pin
     if JAR_PINS:
         print(f"[jar] pre-collected pins for {len(JAR_PINS)} jar URL(s)")
 
@@ -1648,9 +1657,9 @@ def _cat_body_verdict(body):
     """Classify a 200 response body for a subscription URL.
     Pure (no network) so tests can pin the behaviour."""
     if isinstance(body, (bytes, bytearray)):
-        text = bytes(body).decode("utf-8", "ignore").strip()
+        text = bytes(body).decode("utf-8", "ignore").lstrip("\ufeff").strip()
     else:
-        text = str(body).strip()
+        text = str(body).lstrip("\ufeff").strip()
     if not text:
         return "uncertain", "empty body"
     if text.startswith("<"):
@@ -1849,9 +1858,11 @@ def run_categories_check():
             else:
                 kept_entries.append(e)
         cats["urls"] = kept_entries
-        with open(CATEGORIES, "w", encoding="utf-8") as f:
+        tmp_cats = CATEGORIES + ".tmp"
+        with open(tmp_cats, "w", encoding="utf-8") as f:
             json.dump(cats, f, ensure_ascii=False, indent=2)
             f.write("\n")
+        os.replace(tmp_cats, CATEGORIES)
     if _CATEGORIES_SUMMARY is not None:
         _CATEGORIES_SUMMARY["removed"] = removed_names
     changed = bool(removed) or new_fails != state
@@ -2214,7 +2225,7 @@ def main():
             if not isinstance(p, dict):
                 continue
             u = p.get("url", "")
-            if u and u not in seen_p:
+            if isinstance(u, str) and u and u not in seen_p:
                 seen_p.add(u)
                 parses.append(p)
     # Audit 中2: clean FIRST, cap afterwards — cleaning drops
@@ -2269,7 +2280,7 @@ def main():
             if not isinstance(l, dict):
                 continue
             u = l.get("url", "")
-            if u and _live_key(l) not in seen_l:
+            if isinstance(u, str) and u and _live_key(l) not in seen_l:
                 seen_l.add(_live_key(l))
                 lives_candidates.append(l)
     lives_candidates = fixup_lives(lives_candidates)
@@ -2343,13 +2354,18 @@ def main():
         if not isinstance(cand, str) or not cand:
             continue
         cand = resolve_rel(cand, _base)
-        cbase = cand.split(";md5;")[0].strip()
+        cbase, cpin = _split_jar_pin(cand)
+        if not cpin and cbase in JAR_PINS:
+            cpin = JAR_PINS[cbase]
+            cand = cbase + ";md5;" + cpin
+        elif cpin:
+            cand = cbase + ";md5;" + cpin
         if spider_addr_blocked(cand):
             print(f"[spider] skipping {_tag}'s spider: "
                   f"loopback/private/placeholder address "
                   f"({_log_url(cbase, 70)})")
             continue
-        if cbase.lower().startswith("http://") and ";md5;" not in cand:
+        if cbase.lower().startswith("http://") and not cpin:
             print(f"[spider] skipping {_tag}'s spider: http without "
                   f"md5 pin ({_log_url(cbase, 70)})")
             continue
