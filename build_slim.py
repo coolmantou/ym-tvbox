@@ -68,7 +68,7 @@ FM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
     ("fm_csp_Jpys", "金牌", ("csp_Jpys",)),
     ("fm_csp_Gz360", "瓜子", ("csp_Gz360",)),
     ("fm_csp_Dm84", "动漫巴士", ("csp_Dm84",)),
-    ("fm_csp_SP360", "360官", ("csp_SP360",)),
+    ("fm_csp_SP360", "360官源", ("csp_SP360",)),
     ("fm_咕噜", "咕噜", ()),
     ("fm_干饭", "干饭", ()),
     ("fm_行动", "行动", ()),
