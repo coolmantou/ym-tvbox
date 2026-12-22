@@ -63,17 +63,17 @@ NIUBIHU_RULES: list[tuple[str, str]] = [
 # 彻底排除 my(FishGuard.so) 与 wex(wexguard.so)，全平台 0 闪退。
 # 顺序：肥猫放前面 -> 牛虎放中间 -> 直连放后面。
 FM_RULES: list[tuple[str, str, tuple[str, ...]]] = [
-    ("fm_csp_SaoHuo", "烧火影视(肥猫)", ("csp_SaoHuo",)),
-    ("fm_荐片", "荐片影视(肥猫)", ("csp_Jianpian",)),
-    ("fm_csp_Jpys", "金牌影视(肥猫)", ("csp_Jpys",)),
-    ("fm_csp_Gz360", "瓜子影视(肥猫)", ("csp_Gz360",)),
-    ("fm_csp_Dm84", "动漫巴士(肥猫)", ("csp_Dm84",)),
-    ("fm_csp_SP360", "360官源(肥猫)", ("csp_SP360",)),
-    ("fm_咕噜", "咕噜APP(肥猫)", ()),
-    ("fm_干饭", "干饭APP(肥猫)", ()),
-    ("fm_行动", "行动APP(肥猫)", ()),
-    ("fm_再来", "再来·天堂4K(肥猫)", ()),
-    ("fm_肥猫", "肥猫APP(肥猫)", ()),
+    ("fm_csp_SaoHuo", "烧火", ("csp_SaoHuo",)),
+    ("fm_荐片", "荐片", ("csp_Jianpian",)),
+    ("fm_csp_Jpys", "金牌", ("csp_Jpys",)),
+    ("fm_csp_Gz360", "瓜子", ("csp_Gz360",)),
+    ("fm_csp_Dm84", "动漫巴士", ("csp_Dm84",)),
+    ("fm_csp_SP360", "360官", ("csp_SP360",)),
+    ("fm_咕噜", "咕噜", ()),
+    ("fm_干饭", "干饭", ()),
+    ("fm_行动", "行动", ()),
+    ("fm_再来", "再来", ()),
+    ("fm_肥猫", "肥猫", ()),
 ]
 
 # 实测国内直连秒开的 Type 1 采集源（已清理超时的暴风/量子/非凡/索尼/极速）

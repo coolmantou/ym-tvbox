@@ -22,7 +22,7 @@
   "sites": [
     {
       "key": "fm_csp_SaoHuo",
-      "name": "烧火影视(肥猫)",
+      "name": "烧火",
       "type": 3,
       "api": "csp_SaoHuo",
       "playerType": 2,
@@ -30,7 +30,7 @@
     },
     {
       "key": "fm_荐片",
-      "name": "荐片影视(肥猫)",
+      "name": "荐片",
       "api": "csp_Jianpian",
       "type": 3,
       "playerType": "2",
@@ -38,21 +38,21 @@
     },
     {
       "key": "fm_csp_Jpys",
-      "name": "金牌影视(肥猫)",
+      "name": "金牌",
       "type": 3,
       "api": "csp_Jpys",
       "ext": "https://m.vv3nwjk.com"
     },
     {
       "key": "fm_csp_Gz360",
-      "name": "瓜子影视(肥猫)",
+      "name": "瓜子",
       "type": 3,
       "api": "csp_Gz360",
       "playerType": 2
     },
     {
       "key": "fm_csp_Dm84",
-      "name": "动漫巴士(肥猫)",
+      "name": "动漫巴士",
       "type": 3,
       "playerType": "2",
       "api": "csp_Dm84",
@@ -60,13 +60,13 @@
     },
     {
       "key": "fm_csp_SP360",
-      "name": "360官源(肥猫)",
+      "name": "360官",
       "type": 3,
       "api": "csp_SP360"
     },
     {
       "key": "fm_咕噜",
-      "name": "咕噜APP(肥猫)",
+      "name": "咕噜",
       "type": 3,
       "api": "csp_Gulu",
       "searchable": 1,
@@ -75,7 +75,7 @@
     },
     {
       "key": "fm_干饭",
-      "name": "干饭APP(肥猫)",
+      "name": "干饭",
       "type": 3,
       "api": "csp_AppDrama2",
       "ext": {
@@ -92,7 +92,7 @@
     },
     {
       "key": "fm_行动",
-      "name": "行动APP(肥猫)",
+      "name": "行动",
       "type": 3,
       "api": "csp_AppDrama2",
       "ext": {
@@ -109,7 +109,7 @@
     },
     {
       "key": "fm_再来",
-      "name": "再来·天堂4K(肥猫)",
+      "name": "再来",
       "type": 3,
       "api": "csp_AppDrama2",
       "ext": {
@@ -126,7 +126,7 @@
     },
     {
       "key": "fm_肥猫",
-      "name": "肥猫APP(肥猫)",
+      "name": "肥猫",
       "type": 3,
       "api": "csp_AppQi",
       "ext": "https://lanyingjisu.oss-cn-wuhan-lr.aliyuncs.com/lyjszx.txt|oW5UxZ5kWVr1DI69"
