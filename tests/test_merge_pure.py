@@ -1043,3 +1043,183 @@ class TestAllOutput:
         (tmp_path / "tvbox-all.json.tmp").mkdir()
         assert merge.sync_all_output(self._final(), str(path)) is False
         assert path.read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# 画质诚实口径 + 实测证据（2026-12-12）
+# ---------------------------------------------------------------------------
+class TestHonestNameAndEvidence:
+    def test_4k_claim_renamed(self):
+        merge.RENAMED_QUALITY_CLAIMS.clear()
+        assert merge.honest_name("👽️┆玩偶┆4K") == "👽️┆玩偶┆网盘"
+        assert merge.honest_name("某站2160P") == "某站网盘"
+        assert merge.honest_name("普通影视") == "普通影视"
+        assert len(merge.RENAMED_QUALITY_CLAIMS) == 2
+
+    def test_build_evidence_in_out(self):
+        md, ev = merge.build_evidence(
+            "2026-12-12",
+            [{"key": "a", "name": "甲"}, {"key": "b", "name": "乙"}],
+            [{"key": "a", "name": "甲"}, {"key": "c", "name": "丙"}],
+            {"seed": 2}, {"x": "alive", "y": "dead", "z": "uncertain"},
+            23, 8, [("玩偶4K", "玩偶网盘")])
+        assert ev["in_out"] == {"in": ["乙"], "out": ["丙"]}
+        assert ev["cms_probe"]["verdicts"] == {
+            "alive": 1, "dead": 1, "uncertain": 1}
+        assert "玩偶4K" in md and ev["counts"]["sites"] == 2
+
+
+# ---------------------------------------------------------------------------
+# SSRF address guard (2026-12-17 audit): type 0/1 CMS apis skipped
+# site_addr_drop_reason, and probes followed redirects unchecked.
+# Blocked URLs are refused before connecting, so these tests still
+# touch no network.
+# ---------------------------------------------------------------------------
+
+class TestSsrfAddressGuard:
+    @pytest.mark.parametrize("url", [
+        "http://127.0.0.1/api", "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/x", "http://192.168.1.1/x", "http://[::1]/x",
+        # inet_aton spellings of 127.0.0.1 resolvers still accept
+        "http://127.1/x", "http://0x7f000001/x", "http://2130706433/x",
+        "http://0177.0.0.1/x",
+        # trailing-dot hostnames resolve the same
+        "http://localhost./x", "http://127.0.0.1./x",
+        # CGNAT shared space, IPv4-mapped loopback
+        "http://100.64.0.1/x", "http://[::ffff:127.0.0.1]/x",
+    ])
+    def test_nonpublic_spellings_blocked(self, url):
+        assert merge.lives_drop_reason(url) == "loopback_private"
+
+    @pytest.mark.parametrize("url", [
+        "https://8.8.8.8/x", "http://103.217.190.91/x",
+        "https://api.a.com/vod",
+    ])
+    def test_public_kept(self, url):
+        assert merge.lives_drop_reason(url) is None
+
+    @pytest.mark.parametrize("t", [0, 1, 3])
+    def test_site_addr_check_covers_every_type(self, t):
+        s = {"type": t, "api": "http://127.0.0.1:8080/vod"}
+        assert merge.site_addr_drop_reason(s, "") == \
+            ("api", "loopback_private")
+
+    def test_cms_private_api_is_dead_not_uncertain(self):
+        # Used to be probed, verdict "uncertain", site shipped.
+        verdict, _ = merge._cms_attempt("http://127.0.0.1:9/api")
+        assert verdict == "dead"
+        verdict, _ = merge._cms_attempt(
+            "http://169.254.169.254/latest/meta-data/")
+        assert verdict == "dead"
+
+    def test_cat_private_url_is_dead(self):
+        verdict, _ = merge._cat_attempt("http://10.0.0.1/x.json")
+        assert verdict == "dead"
+
+    def test_dep_private_initial_is_uncertain_not_probed(self):
+        # App-local ext service (127.0.0.1:9978) ships legitimately:
+        # never probed from the runner, never a reason to drop.
+        verdict, detail = merge._dep_attempt(
+            "http://127.0.0.1:9978/file/fatcat/kk.txt")
+        assert verdict == "uncertain"
+        assert "not probed" in detail
+
+    def test_urlopen_refuses_blocked_initial_url(self):
+        import urllib.request
+        for url in ("http://127.0.0.1/x", "ftp://8.8.8.8/x",
+                    "file:///etc/passwd"):
+            with pytest.raises(merge._BlockedURL):
+                merge.urlopen(urllib.request.Request(url), timeout=1)
+
+    def test_redirect_to_private_blocked_public_allowed(self):
+        import urllib.request
+        handler = merge._SafeRedirectHandler()
+        req = urllib.request.Request("https://a.com/x",
+                                     headers={"User-Agent": "t"})
+        for target in ("http://127.0.0.1/admin",
+                       "http://169.254.169.254/latest/meta-data/",
+                       "//10.0.0.1/x", "ftp://b.com/y"):
+            with pytest.raises(merge._BlockedURL) as ei:
+                handler.redirect_request(req, None, 302, "Found",
+                                         {}, target)
+            assert ei.value.redirect is True
+        ok = handler.redirect_request(req, None, 302, "Found", {},
+                                      "https://b.com/y")
+        assert ok.full_url == "https://b.com/y"
+        rel = handler.redirect_request(req, None, 302, "Found", {},
+                                       "/relative")
+        assert rel.full_url == "https://a.com/relative"
+
+    @pytest.mark.parametrize("attempt,url", [
+        ("_cms_attempt", "https://a.com/api"),
+        ("_dep_attempt", "https://a.com/x.js"),
+        ("_cat_attempt", "https://a.com/x.json"),
+    ])
+    def test_blocked_redirect_is_dead_candidate(self, monkeypatch,
+                                                attempt, url):
+        def raiser(req, timeout=None):
+            raise merge._BlockedURL("redirect to blocked",
+                                    redirect=True)
+        monkeypatch.setattr(merge, "urlopen", raiser)
+        verdict, _ = getattr(merge, attempt)(url)
+        assert verdict == "dead"
+
+    def test_fetch_blocked_not_retried(self, monkeypatch):
+        calls = []
+
+        def raiser(req, timeout=None):
+            calls.append(1)
+            raise merge._BlockedURL("blocked address")
+        monkeypatch.setattr(merge, "urlopen", raiser)
+        with pytest.raises(merge._BlockedURL):
+            merge.fetch("https://a.com/x.json")
+        assert len(calls) == 1
+
+
+class TestSsrfSameClassRecheck:
+    """2026-12-17 full-repo recheck: ext URLs, global spider,
+    lives epg/logo, lives/parses redirect verdicts."""
+
+    def test_ext_private_dropped_app_local_exempt(self):
+        base = {"type": 3, "api": "csp_X"}
+        assert merge.site_addr_drop_reason(
+            {**base, "ext": "http://169.254.169.254/rule.json"},
+            "") == ("ext", "loopback_private")
+        assert merge.site_addr_drop_reason(
+            {**base, "ext": {"site": ["https://a.com/x",
+                                      "http://10.0.0.1/y"]}},
+            "") == ("ext", "loopback_private")
+        # app-local file service ships legitimately
+        assert merge.site_addr_drop_reason(
+            {**base, "ext": "http://127.0.0.1:9978/file/fatcat/kk.txt"},
+            "") == (None, None)
+        assert merge.site_addr_drop_reason(
+            {**base, "ext": "plain-token"}, "") == (None, None)
+
+    def test_global_spider_private_blocked(self):
+        assert merge.spider_addr_blocked(
+            "http://127.0.0.1/spider.jar;md5;abc") is True
+        assert merge.spider_addr_blocked(
+            "https://169.254.169.254/spider.jar") is True
+        assert merge.spider_addr_blocked(
+            "https://a.com/spider.jar;md5;abc") is False
+
+    def test_lives_private_epg_stripped_playlist_kept(self):
+        kept, stats = merge.govern_lives(
+            [{"name": "x", "url": "https://a.com/x.m3u",
+              "epg": "http://192.168.1.1/epg.xml",
+              "logo": "https://a.com/logo.png"}],
+            probe_enabled=False)
+        assert len(kept) == 1
+        assert "epg" not in kept[0]
+        assert kept[0]["logo"] == "https://a.com/logo.png"
+        assert stats["stripped_epg_logo"] == 1
+
+    def test_live_and_parse_blocked_redirect_dead(self, monkeypatch):
+        def raiser(req, timeout=None):
+            raise merge._BlockedURL("redirect to blocked",
+                                    redirect=True)
+        monkeypatch.setattr(merge, "urlopen", raiser)
+        assert merge._parse_attempt("https://a.com/parse")[0] == "dead"
+        assert merge._live_attempt(
+            "https://a.com/x.m3u", "", 4)[0] == "dead"

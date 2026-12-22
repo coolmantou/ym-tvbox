@@ -49,6 +49,16 @@ Product governance (wave3, external-review fixes):
   confirmed by a second slow pass to count as dead; everything else
   (403/429/5xx, timeouts, odd bodies) is "uncertain" and the endpoint
   is KEPT — the runner's network is not the user's network.
+- SSRF address guard (2026-12-17 audit): sites of every type
+  (type 0/1 CMS included) with a loopback / private / link-local /
+  placeholder api or jar are dropped before probing, and the
+  shared urlopen() refuses such initial URLs and re-checks every
+  redirect target, so upstream data cannot aim the runner at
+  127.0.0.1 or the cloud metadata address directly or via a 302.
+  A public URL redirecting to a blocked target counts as a dead
+  candidate; a blocked initial dependency URL (the app-local
+  127.0.0.1:9978 ext service) is simply not probed and stays
+  "uncertain". DNS-rebinding hostnames are not resolved/pinned.
 - dependency check: file dependencies of the final site list (jar,
   .js/.json/.txt api and ext files) are probed with the same
   two-strike rule; a site whose required file is confirmed dead is
@@ -114,12 +124,72 @@ def _is_ssl_error(e):
     return "CERTIFICATE" in str(e) or "SSL" in str(type(e).__name__)
 
 
+class _BlockedURL(urllib.error.URLError):
+    """Refused before connecting: the URL (or a redirect target)
+    points at a loopback / private / link-local / placeholder host,
+    or is not http(s) at all (2026-12-17 audit: type 0/1 CMS apis
+    were probed with no address check, and every probe followed
+    302s into the intranet unchecked — an upstream could aim the
+    runner at 127.0.0.1 or the cloud metadata address).
+
+    `redirect` distinguishes the two cases for callers: a public
+    URL that REDIRECTS to a blocked target is a dead candidate,
+    while a blocked INITIAL dependency URL stays "uncertain" —
+    some shipped sites carry an ext file on the app's own local
+    file service (127.0.0.1:9978), which must not be probed from
+    the runner but also must not get the site dropped.
+    Note the residual: a public hostname whose DNS answer is a
+    private address (rebinding) is not resolved-and-pinned here;
+    literal addresses and redirect targets are what is checked."""
+
+    def __init__(self, reason, redirect=False):
+        super().__init__(reason)
+        self.redirect = redirect
+
+
+def _url_block_reason(url):
+    """lives_drop_reason categories that must never be fetched:
+    anything not plainly a public http(s) URL. Resolved at call
+    time (lives_drop_reason is defined further down)."""
+    # invalid_url / loopback_private / placeholder, or None
+    return lives_drop_reason(url)
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Re-check every redirect target with the same address
+    governance as the initial URL before following it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        reason = _url_block_reason(target)
+        if reason:
+            raise _BlockedURL(
+                f"redirect to blocked address ({reason}): "
+                f"{_log_url(target, 60)}", redirect=True)
+        return super().redirect_request(req, fp, code, msg, headers,
+                                        target)
+
+
 def urlopen(req, timeout):
-    """urlopen with verified TLS only. A certificate failure is
-    recorded as [tls-failed] and re-raised — callers treat it as a
-    fetch failure / uncertain probe, never as unverified success."""
+    """urlopen with verified TLS only, plus SSRF address guard:
+    the initial URL and every redirect target must pass
+    _url_block_reason, so no caller (fetch, CMS/dep/categories/
+    lives/parses probes) can be aimed at loopback/private/
+    link-local/placeholder hosts by upstream data. A certificate
+    failure is recorded as [tls-failed] and re-raised — callers
+    treat it as a fetch failure / uncertain probe, never as
+    unverified success."""
+    url = req.full_url if isinstance(req, urllib.request.Request) \
+        else str(req)
+    reason = _url_block_reason(url)
+    if reason:
+        raise _BlockedURL(
+            f"blocked address ({reason}): {_log_url(url, 60)}")
+    opener = urllib.request.build_opener(
+        _SafeRedirectHandler(),
+        urllib.request.HTTPSHandler(context=CTX))
     try:
-        return urllib.request.urlopen(req, timeout=timeout, context=CTX)
+        return opener.open(req, timeout=timeout)
     except Exception as e:
         if _is_ssl_error(e):
             host = ""
@@ -225,10 +295,11 @@ def fetch(url, timeout=25):
                 return b"".join(chunks)
         except Exception as e:
             last = e
-            transient = (isinstance(e, urllib.error.HTTPError)
-                         and e.code >= 500) \
+            transient = not isinstance(e, _BlockedURL) and (
+                (isinstance(e, urllib.error.HTTPError)
+                 and e.code >= 500)
                 or isinstance(e, (urllib.error.URLError, TimeoutError,
-                                  ConnectionError))
+                                  ConnectionError)))
             if attempt == 1 and transient:
                 print(f"[fetch] transient failure for {_log_url(url, 60)}... "
                       f"({e}); retrying once")
@@ -411,6 +482,11 @@ def _cms_attempt(api):
         req = urllib.request.Request(api + sep + "ac=list", headers=UA)
         with urlopen(req, timeout=10) as r:
             body = r.read(65536).decode("utf-8", "ignore")
+    except _BlockedURL as e:
+        # Private/placeholder api, or a public api redirecting to
+        # one: never probed, and a dead candidate so the site is
+        # dropped instead of shipped (2026-12-17 audit).
+        return "dead", f"blocked address: {e.reason}"
     except urllib.error.HTTPError as e:
         if e.code in (404, 410):
             return "dead", f"HTTP {e.code}"
@@ -455,6 +531,60 @@ _PLACEHOLDER_HOST_BITS = ("example.", "placeholder", "yourdomain",
                           "your-domain", "your_domain")
 
 
+def _literal_ip(host):
+    """Parse a literal IP host, including the inet_aton spellings
+    resolvers still accept (127.1, 0x7f000001, 2130706433,
+    0177.0.0.1) that ipaddress alone rejects — without this, those
+    spellings sail past the loopback check and still connect to
+    127.0.0.1. Returns an ipaddress object or None for hostnames."""
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4:
+        return None
+    nums = []
+    for part in parts:
+        try:
+            if part.lower().startswith("0x"):
+                n = int(part, 16)
+            elif len(part) > 1 and part.startswith("0") \
+                    and part.isdigit():
+                n = int(part, 8)
+            elif part.isdigit():
+                n = int(part, 10)
+            else:
+                return None
+        except ValueError:
+            return None
+        nums.append(n)
+    # inet_aton range rules: leading parts are single bytes, the
+    # last part fills the remaining bytes.
+    if any(n > 255 for n in nums[:-1]) \
+            or nums[-1] >= 256 ** (5 - len(nums)):
+        return None
+    value = nums[-1]
+    for i, n in enumerate(nums[:-1]):
+        value |= n << (8 * (3 - i))
+    return ipaddress.IPv4Address(value)
+
+
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _ip_is_nonpublic(ip):
+    """Loopback / private / link-local / CGNAT shared space /
+    multicast / reserved / unspecified. CGNAT is spelled out
+    because ip.is_private does not cover 100.64.0.0/10 on every
+    Python version."""
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return (ip.is_loopback or ip.is_private or ip.is_link_local
+            or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+            or (isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT))
+
+
 def lives_drop_reason(url):
     """Return a drop category for a lives URL, or None to keep the entry.
 
@@ -471,7 +601,7 @@ def lives_drop_reason(url):
     if not u.lower().startswith(("http://", "https://")):
         return "invalid_url"
     try:
-        host = (urlsplit(u).hostname or "").lower()
+        host = (urlsplit(u).hostname or "").lower().rstrip(".")
     except Exception:
         return "invalid_url"
     if not host:
@@ -481,13 +611,9 @@ def lives_drop_reason(url):
             or host.endswith(".home") or host.endswith(".internal")
             or host.endswith(".intranet")):
         return "loopback_private"
-    try:
-        ip = ipaddress.ip_address(host)
-        if (ip.is_loopback or ip.is_private or ip.is_link_local
-                or ip.is_multicast or ip.is_reserved or ip.is_unspecified):
-            return "loopback_private"
-    except ValueError:
-        pass
+    ip = _literal_ip(host)
+    if ip is not None and _ip_is_nonpublic(ip):
+        return "loopback_private"
     if (host in _PLACEHOLDER_HOSTS
             or any(host == d or host.endswith("." + d)
                    for d in _PLACEHOLDER_HOSTS)
@@ -632,7 +758,8 @@ def govern_lives(candidates, probe_enabled=True):
     stats = {"input": len(candidates), "dropped_invalid_url": 0,
              "dropped_loopback_private": 0, "dropped_placeholder": 0,
              "dropped_probe_dead": 0, "probe_alive": 0,
-             "probe_uncertain_kept": 0, "probe_skipped": 0, "output": 0}
+             "probe_uncertain_kept": 0, "probe_skipped": 0, "output": 0,
+             "stripped_epg_logo": 0}
     kept = []
     for entry in candidates:
         reason = lives_drop_reason(
@@ -643,6 +770,21 @@ def govern_lives(candidates, probe_enabled=True):
             print(f"[lives-drop:{reason}] {name}: "
                   f"{_log_url(entry.get('url', '')) if isinstance(entry, dict) else entry!r}")
             continue
+        # epg/logo are fetched by the app as well: strip a
+        # loopback/private/placeholder auxiliary URL, keep the
+        # (public) playlist itself.
+        if isinstance(entry, dict):
+            bad_aux = [f for f in ("epg", "logo")
+                       if isinstance(entry.get(f), str)
+                       and lives_drop_reason(entry[f]) in (
+                           "loopback_private", "placeholder")]
+            if bad_aux:
+                entry = dict(entry)
+                for f in bad_aux:
+                    print(f"[lives-strip:{f}] {entry.get('name', '?')}: "
+                          f"{_log_url(entry[f])}")
+                    del entry[f]
+                    stats["stripped_epg_logo"] += 1
         kept.append(entry)
     if not probe_enabled:
         stats["probe_skipped"] = len(kept)
@@ -1045,6 +1187,73 @@ def resolve_site_refs(s, base):
     return ns
 
 
+# 画质诚实口径（2026-12-12 借 hebijunge「测不到真 2160p 不标 4K」）：
+# 本管线不实测播放画质（只探 CMS 存活/依赖存活），上游站名里的
+# 4K/2160 是未经实测的宣称，一律降标为「网盘」（这类站实为网盘
+# 蜘蛛站），不许把上游广告词当实测结论发给用户。
+QUALITY_CLAIM_RE = re.compile(r"(?i)2160\s*p?|4\s*k")
+RENAMED_QUALITY_CLAIMS = []
+
+
+def honest_name(name):
+    new = QUALITY_CLAIM_RE.sub("网盘", str(name or ""))
+    if new != str(name or ""):
+        RENAMED_QUALITY_CLAIMS.append((str(name), new))
+    return new
+
+
+def build_evidence(run_date, sites, prev_sites, report, verdicts,
+                   parses_n, lives_n, renamed, categories=None):
+    """实测证据（借 hebijunge probe/ 口径）：本轮站数带进出名单、
+    CMS 探活判定分布、每来源计数、画质宣称降标名单。纯函数。"""
+    cur = {s.get("key"): s.get("name") for s in sites}
+    prev = {s.get("key"): s.get("name")
+            for s in prev_sites if isinstance(s, dict)}
+    in_names = [cur[k] for k in cur if k not in prev]
+    out_names = [prev[k] for k in prev if k not in cur]
+    dist = {}
+    for v in verdicts.values():
+        dist[v] = dist.get(v, 0) + 1
+    ev = {
+        "run_date": run_date,
+        "counts": {"sites": len(sites), "parses": parses_n,
+                   "lives": lives_n, "prev_sites": len(prev)},
+        "per_source": dict(sorted(report.items())),
+        "cms_probe": {"probed": len(verdicts), "verdicts": dist},
+        "in_out": {"in": in_names, "out": out_names},
+        "quality_claims_renamed": [
+            {"from": a, "to": b} for a, b in renamed],
+        "categories_probe": categories,
+        "zero_contrib_sources": sorted(
+            k for k, v in report.items() if not v),
+        "quality_note": "本管线只探存活不测画质；站名 4K/2160 宣称"
+                        "未经实测，一律降标网盘（测不到真 2160p 不标 4K）",
+    }
+    md = ["# ym-tvbox 实测证据（%s）" % run_date, "",
+          "站 %d（上轮 %d）/ 解析 %d / 直播 %d。CMS 探活 %d 个端点：%s。" % (
+              len(sites), len(prev), parses_n, lives_n, len(verdicts),
+              "，".join("%s %d" % kv for kv in sorted(dist.items()))),
+          "", "每来源计数：%s" % ev["per_source"], "",
+          "新进 %d：%s" % (len(in_names), in_names or "无"), "",
+          "出局 %d：%s" % (len(out_names), out_names or "无"), "",
+          "画质宣称降标 %d 个（4K/2160 未实测→网盘）：%s" % (
+              len(renamed), [a for a, _ in renamed] or "无"), "",
+          "分类版探活：%s。" % (
+              ("探 %d 条，活 %d，不确定 %d，确认死 %d，移除 %s" % (
+                  categories["probed"], categories["alive"],
+                  categories["uncertain"],
+                  categories["dead_confirmed"],
+                  categories["removed"] or "无"))
+              if categories else "本轮未探（跳过或失败，见日志）"),
+          "",
+          "零贡献来源：%s（抓取失败/被去重或站数上限挤出，"
+          "见本轮日志逐源计数）。" % (
+              ev["zero_contrib_sources"] or "无"),
+          "",
+          ev["quality_note"] + "。", ""]
+    return "\n".join(md), ev
+
+
 def clean_sites(cfg):
     """Normalise one config's site list in place: non-object entries
     are dropped (they used to crash s.get()), and "type" is normalised
@@ -1097,8 +1306,68 @@ def site_sig(s, spider):
             str(s.get("key", "") or ""))
 
 
+def _is_app_local_url(url):
+    """The TVBox app's own local file service (127.0.0.1:9978):
+    shipped sites legitimately carry ext files there (fatcat
+    token/rule files the app serves to itself). Exempt from the
+    ext address check — but still never probed from the runner
+    (urlopen refuses it; _dep_attempt reports "uncertain")."""
+    try:
+        p = urlsplit(str(url).strip())
+        host = (p.hostname or "").lower().rstrip(".")
+        ip = _literal_ip(host)
+        return p.port == 9978 and (
+            host == "localhost" or host.endswith(".localhost")
+            or (ip is not None and ip.is_loopback))
+    except Exception:
+        return False
+
+
+def _ext_blocked_url(ext):
+    """First http(s) URL inside an ext value (string, or nested
+    dict/list parameters) that points at a loopback/private/
+    placeholder host, else None. The app fetches these from the
+    user's device, so they get the same governance as api/jar —
+    except the app-local 9978 service above."""
+    if isinstance(ext, str):
+        v = ext.strip()
+        if v.lower().startswith(("http://", "https://")) \
+                and not _is_app_local_url(v) \
+                and lives_drop_reason(v.split(";")[0].strip()) in (
+                    "loopback_private", "placeholder"):
+            return v
+        return None
+    if isinstance(ext, dict):
+        for v in ext.values():
+            hit = _ext_blocked_url(v)
+            if hit:
+                return hit
+    elif isinstance(ext, list):
+        for v in ext:
+            hit = _ext_blocked_url(v)
+            if hit:
+                return hit
+    return None
+
+
+def spider_addr_blocked(cand):
+    """Global-spider candidates get the same address check as site
+    jars: a private/placeholder spider must not ship as the
+    product's top-level engine (its _dep_attempt verdict is
+    "uncertain", which used to let it be chosen)."""
+    if not isinstance(cand, str):
+        return True
+    base = cand.split(";md5;")[0].strip()
+    return lives_drop_reason(base) in (
+        "loopback_private", "placeholder")
+
+
 def site_addr_drop_reason(s, spider):
-    """Address governance for type>=2 sites (audit 中3): returns
+    """Address governance for sites of EVERY type (audit 中3,
+    extended to type 0/1 CMS sites 2026-12-17 — they used to skip
+    this check entirely, so an upstream api of http://127.0.0.1
+    or http://169.254.x.x was probed by the runner and, on an
+    "uncertain" verdict, shipped): returns
     (field, reason) when the site's http(s) api, or its effective jar
     (own jar, else the origin config's spider), points at a loopback /
     private / link-local / placeholder host — the same categories
@@ -1111,6 +1380,11 @@ def site_addr_drop_reason(s, spider):
             reason = lives_drop_reason(val.split(";")[0].strip())
             if reason in ("loopback_private", "placeholder"):
                 return field, reason
+    # ext URLs (rule files / nested site parameters) are fetched
+    # by the app too; same governance, app-local 9978 exempt.
+    bad_ext = _ext_blocked_url(s.get("ext"))
+    if bad_ext:
+        return "ext", lives_drop_reason(bad_ext.split(";")[0].strip())
     return None, None
 
 
@@ -1150,6 +1424,13 @@ def _dep_attempt(url):
         with urlopen(req, timeout=8) as r:
             r.read(2048)
         return "alive", "GET ok"
+    except _BlockedURL as e:
+        if e.redirect:
+            return "dead", f"blocked redirect: {e.reason}"
+        # Blocked initial URL: not probed (SSRF guard), but kept
+        # uncertain — shipped sites legitimately carry ext files
+        # on the app-local 127.0.0.1:9978 service.
+        return "uncertain", f"blocked address, not probed: {e.reason}"
     except urllib.error.HTTPError as e:
         if e.code in (404, 410):
             return "dead", f"HTTP {e.code}"
@@ -1326,6 +1607,10 @@ def govern_deps(out_sites, report):
 
 CATEGORIES = "tvbox-categories.json"
 CATEGORIES_HEALTH = "categories-health.json"
+# 本轮分类版探活摘要（run_categories_check 写入，build_evidence
+# 随 probe/ 证据落仓；health 文件只在失败计数变化时才写，
+# 光看它分不清「探过全活」和「没探」）
+_CATEGORIES_SUMMARY = None
 CATEGORIES_FAIL_LIMIT = 2
 _CAT_CONFIG_SNIFF = re.compile(r"[\"'](?:sites|urls)[\"']\s*:\s*\[")
 
@@ -1407,6 +1692,8 @@ def _cat_attempt(url):
             # mid-JSON and misjudged healthy subscriptions as
             # "opaque" (dry-run find, 2026-12-02).
             body = r.read(4 << 20)
+    except _BlockedURL as e:
+        return "dead", f"blocked address: {e.reason}"
     except urllib.error.HTTPError as e:
         if e.code in (404, 410):
             return "dead", f"HTTP {e.code}"
@@ -1540,6 +1827,16 @@ def run_categories_check():
           f"{sum(1 for v in verdicts.values() if v == 'dead')} "
           f"/ {len(urls)} probed")
     removed_names = []
+    global _CATEGORIES_SUMMARY
+    _CATEGORIES_SUMMARY = {
+        "probed": len(urls),
+        "alive": sum(1 for v in verdicts.values() if v == "alive"),
+        "uncertain": sum(1 for v in verdicts.values()
+                         if v == "uncertain"),
+        "dead_confirmed": sum(1 for v in verdicts.values()
+                              if v == "dead"),
+        "removed": [],
+    }
     if removed:
         removed_set = set(removed)
         kept_entries = []
@@ -1555,6 +1852,8 @@ def run_categories_check():
         with open(CATEGORIES, "w", encoding="utf-8") as f:
             json.dump(cats, f, ensure_ascii=False, indent=2)
             f.write("\n")
+    if _CATEGORIES_SUMMARY is not None:
+        _CATEGORIES_SUMMARY["removed"] = removed_names
     changed = bool(removed) or new_fails != state
     if changed:
         health = {"version": 1,
@@ -1711,12 +2010,32 @@ def main():
 
     # ---- probe every CMS endpoint (seed + discovered) ----
     cms_apis = {}
+    cms_addr_blocked = 0
     for _, _, a in SEED_SITES:
+        if lives_drop_reason(a) in ("loopback_private", "placeholder"):
+            cms_addr_blocked += 1
+            print(f"[cms-drop:{lives_drop_reason(a)}] seed api "
+                  f"{_log_url(a)}")
+            continue
         cms_apis[probe_key(a)] = a
     for _, cfg, _base in cfgs:
         for s in cfg.get("sites", []):
             if s.get("type") in (0, 1) and str(s.get("api", "")).startswith("http"):
+                # Address governance BEFORE probing (2026-12-17
+                # audit): a loopback/private/placeholder CMS api
+                # is never probed by the runner and never shipped;
+                # the site loop below drops it by the same check.
+                if lives_drop_reason(s["api"]) in (
+                        "loopback_private", "placeholder"):
+                    cms_addr_blocked += 1
+                    print(f"[cms-drop:{lives_drop_reason(s['api'])}] "
+                          f"{s.get('key', '?')} ({s.get('name', '')}): "
+                          f"{_log_url(s['api'])}")
+                    continue
                 cms_apis.setdefault(probe_key(s["api"]), s["api"])
+    if cms_addr_blocked:
+        print(f"[cms] {cms_addr_blocked} CMS api(s) blocked on "
+              f"loopback/private/placeholder address, not probed")
     print(f"[..] probing {len(cms_apis)} CMS endpoints")
     keys = list(cms_apis.keys())
     verdicts = {}
@@ -1752,6 +2071,8 @@ def main():
         used_keys.add(key)
         ns = dict(s)
         ns["key"] = key
+        if ns.get("name"):
+            ns["name"] = honest_name(ns["name"])
         inherited = False
         if ns.get("type", 0) >= 3 and not ns.get("jar") and spider:
             ns["jar"] = spider
@@ -1763,8 +2084,11 @@ def main():
         return True
 
     seen_cms = set()
-    t3_addr_dropped = 0
+    addr_dropped = 0
     for k, n, a in SEED_SITES:
+        if lives_drop_reason(a) in ("loopback_private", "placeholder"):
+            addr_dropped += 1
+            continue
         if probe_key(a) in kept:
             # 去重登记必须等 add_site 真收下才做：先登记后收下的话，
             # 本站被 jar 治理丢弃时会把同址的合规备选一起挡死（见下）。
@@ -1786,6 +2110,20 @@ def main():
             if not api:
                 continue
             if t in (0, 1):
+                # Same address governance as type>=2 (2026-12-17
+                # audit): checked on the RESOLVED api/jar that
+                # would ship, before dedupe registration, so a
+                # blocked copy never shadows a compliant twin.
+                bad_field, bad_reason = site_addr_drop_reason(s, spider)
+                if bad_reason:
+                    addr_dropped += 1
+                    bad_val = s.get(bad_field) or spider or ""
+                    if bad_field == "ext":
+                        bad_val = _ext_blocked_url(s.get("ext")) or ""
+                    print(f"[site-drop:{bad_reason}] {s.get('key', '?')} "
+                          f"({s.get('name', '')}): {bad_field} "
+                          f"{_log_url(str(bad_val).split(';')[0])}")
+                    continue
                 n = probe_key(api)
                 if n in seen_cms or n not in kept:
                     continue
@@ -1797,8 +2135,10 @@ def main():
             else:
                 bad_field, bad_reason = site_addr_drop_reason(s, spider)
                 if bad_reason:
-                    t3_addr_dropped += 1
+                    addr_dropped += 1
                     bad_val = s.get(bad_field) or spider or ""
+                    if bad_field == "ext":
+                        bad_val = _ext_blocked_url(s.get("ext")) or ""
                     print(f"[site-drop:{bad_reason}] {s.get('key', '?')} "
                           f"({s.get('name', '')}): {bad_field} "
                           f"{_log_url(str(bad_val).split(';')[0])}")
@@ -1809,9 +2149,9 @@ def main():
                 # 同 CMS 路径：收下才登记，避免 jar 丢弃连带挡死备选。
                 if add_site(tag, s, spider):
                     seen_t3.add(sig)
-    if t3_addr_dropped:
-        print(f"[sites] dropped {t3_addr_dropped} type>=2 site(s) on "
-              f"loopback/private/placeholder api or jar")
+    if addr_dropped:
+        print(f"[sites] dropped {addr_dropped} site(s) on "
+              f"loopback/private/placeholder api or jar (all types)")
 
     if len(out_sites) > CAP:
         for trim_tag in ["org", "og", "k4"]:
@@ -1848,6 +2188,7 @@ def main():
     # must not silently disable this fuse via prev_n=0 — abort the
     # run instead (the corrupt file is left untouched either way).
     prev_n = 0
+    prev_sites = []
     if os.path.exists(OUTPUT):
         try:
             with open(OUTPUT, encoding="utf-8") as f:
@@ -1856,6 +2197,7 @@ def main():
                     and isinstance(prev.get("sites"), list)):
                 raise ValueError("previous output has no sites list")
             prev_n = len(prev["sites"])
+            prev_sites = prev["sites"]
         except Exception as e:
             print(f"[abort] previous {OUTPUT} exists but is unreadable "
                   f"({e}); refusing to run without the regression fuse",
@@ -2002,6 +2344,11 @@ def main():
             continue
         cand = resolve_rel(cand, _base)
         cbase = cand.split(";md5;")[0].strip()
+        if spider_addr_blocked(cand):
+            print(f"[spider] skipping {_tag}'s spider: "
+                  f"loopback/private/placeholder address "
+                  f"({_log_url(cbase, 70)})")
+            continue
         if cbase.lower().startswith("http://") and ";md5;" not in cand:
             print(f"[spider] skipping {_tag}'s spider: http without "
                   f"md5 pin ({_log_url(cbase, 70)})")
@@ -2063,6 +2410,24 @@ def main():
         return 1
     print(f"[done] {len(sites)} sites, {len(parses)} parses, {len(lives)} lives -> {OUTPUT}")
     print("[done] per source:", report)
+    # 实测证据随仓（probe/）：报站数带进出名单+探活分布+降标名单
+    try:
+        run_date = time.strftime("%Y-%m-%d", time.gmtime())
+        ev_md, ev = build_evidence(run_date, sites, prev_sites, report,
+                                   verdicts, len(parses), len(lives),
+                                   RENAMED_QUALITY_CLAIMS,
+                                   categories=_CATEGORIES_SUMMARY)
+        os.makedirs("probe", exist_ok=True)
+        with open("probe/evidence-latest.md", "w", encoding="utf-8") as f:
+            f.write(ev_md)
+        with open("probe/evidence-latest.json", "w", encoding="utf-8") as f:
+            json.dump(ev, f, ensure_ascii=False, indent=1)
+        print(f"[evidence] probe/evidence-latest.md "
+              f"(in {len(ev['in_out']['in'])}, out {len(ev['in_out']['out'])}, "
+              f"renamed {len(RENAMED_QUALITY_CLAIMS)})")
+    except Exception as e:
+        print(f"[evidence] WARNING: evidence write failed ({e})",
+              file=sys.stderr)
     if TLS_FAILED_HOSTS:
         print(f"[tls] {len(TLS_FAILED_HOSTS)} host(s) failed TLS "
               f"verification this run (treated as failures, no "

@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: release-pack
@@ -23,6 +24,7 @@ concurrency:
 jobs:
   pack:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 确定标签与包名
         id: t
@@ -38,7 +40,7 @@ jobs:
           echo "本次处理：$TAG -> $ZIPNAME"
 
       - name: 拉取该标签的代码
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.t.outputs.tag }}
 
@@ -83,3 +85,24 @@ jobs:
           gh release view "$TAG" --json assets --jq '.assets[].name' | grep -E '^ym-tvbox-deploy-[0-9]{8}\.zip$' | grep -vx "$ZIPNAME" | while read -r a; do echo "删除旧包：$a"; gh release delete-asset "$TAG" "$a" -y; done || true
           gh release upload "$TAG" "$ZIPNAME" SHA256SUMS.txt --clobber
           echo "已刷新到 Release $TAG：$ZIPNAME + SHA256SUMS.txt"
+
+      - name: 成功自动关失败 issue（自愈闭环）
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nums=$(gh issue list --state open --limit 100 --json number,title --jq '.[] | select(.title | contains("部署包自动刷新失败")) | .number')
+          for n in $nums; do
+            gh issue close "$n" --comment "✅ 部署包自动刷新本轮已跑成功，自愈完成，自动关闭本单。成功运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || echo "::warning::关闭失败 issue #$n 未成功，下轮成功时再试"
+            echo "已自动关闭失败 issue #$n"
+          done
+          [ -z "$nums" ] && echo "无 open 失败 issue，无需关闭。"
+
+      - name: 失败留痕（开 issue，已有同类单只留言不重复开）
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          num=$(gh issue list --state open --limit 100 --json number,title --jq '[.[] | select(.title | contains("部署包自动刷新失败"))] | .[0].number // empty')
+          body="本轮部署包自动刷新失败，Release 上的旧包未被覆盖。运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} 。修好后下一轮成功本单会自动关闭。"
+          if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "⚠️ 部署包自动刷新失败（待处理）" --body "$body"; fi
