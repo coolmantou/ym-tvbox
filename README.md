@@ -2,7 +2,7 @@
 
 > 本仓库 Fork 自 [YiMing918/ym-tvbox](https://github.com/YiMing918/ym-tvbox)，完整保留上游每日自动探活与安全熔断机制，并新增 **精选精简版 `tvbox_slim.json`**（每日自动同步生成，49 站 + 2 直播源，**0-`.so` 纯 Java 架构**，按 **肥猫（11 站）→ 牛虎（28 站）→ 直连（10 站）** 排序，全局使用稳定的肥猫纯 Java `spider`，牛虎站点独立挂载 `jar` 隔离防连带，手机 Fongmi 零闪退）。
 
-![更新](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E6%9B%B4%E6%96%B0-%E6%AF%8F%E6%97%A5%2003%3A00%20%2F%2005%3A30-brightgreen) ![精简版](https://img.shields.io/badge/%E7%B2%BE%E7%AE%80%E7%89%88-49%E7%AB%99%20%C2%B7%202%E7%9B%B4%E6%92%AD%20%C2%B7%200%20so-teal) ![完整版](https://img.shields.io/badge/%E5%AE%8C%E6%95%B4%E7%89%88-%E7%BA%A6219%E7%AB%99-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+![更新](https://img.shields.io/badge/%E8%87%AA%E5%8A%A8%E6%9B%B4%E6%96%B0-%E6%AF%8F%E6%97%A5%2000%3A17%20%2F%2005%3A13-brightgreen) ![精简版](https://img.shields.io/badge/%E7%B2%BE%E7%AE%80%E7%89%88-49%E7%AB%99%20%C2%B7%202%E7%9B%B4%E6%92%AD%20%C2%B7%200%20so-teal) ![完整版](https://img.shields.io/badge/%E5%AE%8C%E6%95%B4%E7%89%88-%E7%BA%A6219%E7%AB%99-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
 ### ⚡ 成品订阅地址（直接复制到 TVBox / 影视仓 / OK影视）
 
@@ -225,7 +225,7 @@ https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
    - **raw 直达**（更新最及时）：`https://raw.githubusercontent.com/你的用户名/ym-tvbox/main/peter_tvbox_pro.json`
    - **jsDelivr 镜像**（国内拉取更快更稳，推荐用 `fastly` 节点，`gcore` 刷新较慢）：`https://fastly.jsdelivr.net/gh/你的用户名/ym-tvbox@main/peter_tvbox_pro.json`
 7. **填进影视仓**：照「使用方式一」的第 2 步起做一遍，只是把地址换成第 6 步你自己的那条。
-   - 做到这里你应该看到：首页刷出站点名单——完成。此后每天北京时间 **03:00 / 05:30** 自动更新（两轮），你什么都不用管。
+   - 做到这里你应该看到：首页刷出站点名单——完成。此后每天北京时间 **00:17 / 05:13** 计划触发自动更新（计入 GitHub 免费队列延迟，实际约凌晨 04:00 / 上午 09:15 前后跑完），你什么都不用管。
 
 **想改源的人看这里**：上游名单写在 `merge.py` 里（从 `SOURCES = [` 开始的那一段，越靠前的源优先级越高）。在 GitHub 网页上点开 `merge.py` → 点铅笔图标（编辑）→ 照着现有条目的格式增删地址 → 拉到页面底部点 **Commit changes** 保存。改完可以去 Actions 页手动 Run 一轮立刻验证。没有把握就别改这一段——格式写错整轮合并会失败（失败了也不会弄坏现有成品，上一版会保留）。
 
@@ -246,7 +246,7 @@ https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 
 - **更新什么**：每天把 6 个上游源重新抓一遍，逐个站点探活（测它还能不能打开），死的剔除、新的合并进来，重新生成 `peter_tvbox_pro.json`；同一批验活料同轮生成总和版 `tvbox-all.json`，两份数字一致。你影视仓里看到的名单就是这么来的。
 - **分类版也一起验活**：同一轮里顺带把 `tvbox-categories.json` 的 120 条原站订阅逐个探活；失败计数记在 `categories-health.json` 里，**连续 2 次运行都失败才把那一条从分类版移除**（移除会在提交信息里留痕，活过来计数清零）；加密壳订阅在服务器上判不了，**不判定**、不会被误删。
-- **谁触发、几点跑**：GitHub Actions 里的 **update** 工作流。本 Fork 设置为每日**双定时**：UTC `19:00`（北京时间 **03:00**，紧跟牛虎 `tuoguanyun.cn` 约 02:00 的 `spider` 轮换，缩短 404 窗口）与 UTC `21:30`（北京时间 **05:30**，沿用上游定时）。
+- **谁触发、几点跑**：GitHub Actions 里的 **update** 工作流。本 Fork 设置为每日**错峰双定时**（避开整点拥堵，并匹配牛虎 `23:55` / `08:35` 轮换）：UTC `16:17`（北京时间 **00:17**，延迟后约凌晨 04:00 左右）与 UTC `21:13`（北京时间 **05:13**，延迟后约上午 09:15 左右）。
 - **Fork 的人改时间 / 只靠自带定时**：打开你仓库的 `.github/workflows/update.yml` 文件，找到 `cron:` 这两行——这就是定时设置（格式是「分 时 日 月 周」，且用的是 UTC 时间，要换算成北京时间减 8 小时）。改完保存即生效。
 - **严格 jar 政策（重要，解释「为什么站点比上游少」）**：爬虫站点要靠一个叫 jar 的脚本文件干活（影视仓实际会执行它）。规则定死：**走 http 明文传输、又没有 md5 校验值（一种文件指纹，用来验证文件没被人半路调包）的 jar，一律自动剔除，带这种 jar 的站点跟着下线**。明文 + 无指纹 = 半路被人换成恶意文件你都发现不了，这是防投毒。所以成品里的站点数比上游原始名单少一截，是**故意的**，不是漏抓了。
 - **安全熔断**：可用上游少于 3 个、合并后站点少于 120 个、或比上一版骤降超过 20% 时，本轮放弃提交、保留上一份好配置，并以黄色警告收场——所以偶尔会看到「今天没更新」，多半是这个保护在起作用，不是坏了。
@@ -383,7 +383,7 @@ https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/peter_tvbox_pro.json
 | `LICENSE` | 开源许可证（MIT），说明这份东西可以怎么用 |
 
 ![Actions 工作流列表](https://fastly.jsdelivr.net/gh/coolmantou/ym-tvbox@main/docs/ym-tvbox-actions.png)
-*仓库 Actions 页：左侧是工作流名单，右侧是历次运行记录；Fork 后先在这里把 update 工作流启用，之后每天 03:00 / 05:30 自动跑，绿勾即成功。*
+*仓库 Actions 页：左侧是工作流名单，右侧是历次运行记录；Fork 后先在这里把 update 工作流启用，之后每天 00:17 / 05:13 错峰自动跑，绿勾即成功。*
 
 ## 收录内容
 

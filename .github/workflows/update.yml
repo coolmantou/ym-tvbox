@@ -2,10 +2,10 @@ name: Update TVBox config
 
 on:
   schedule:
-    # 19:00 UTC = 03:00 Beijing time, daily (跟进 niubihu1 约 02:00 轮换 spider)
-    - cron: '0 19 * * *'
-    # 21:30 UTC = 05:30 Beijing time, daily
-    - cron: '30 21 * * *'
+    # 16:17 UTC = 00:17 Beijing time (错开整点排队，紧跟 niubihu1 约 23:55 轮换 spider)
+    - cron: '17 16 * * *'
+    # 21:13 UTC = 05:13 Beijing time (计入免费队列延迟后约 09:13 跑，跟进 niubihu1 约 08:35 轮换)
+    - cron: '13 21 * * *'
   workflow_dispatch:
 
 permissions:
