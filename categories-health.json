@@ -1,9 +1,5 @@
 {
-  "fails": {
-    "https://cdn.jsdelivr.net/gh/dxawi/0@main/0.json": 1,
-    "https://dxawi.github.io/0/0.json": 1,
-    "https://www.iyouhun.com/tv/nb": 1
-  },
-  "updated": "2026-12-24T23:19:44Z",
+  "fails": {},
+  "updated": "2026-12-25T01:30:23Z",
   "version": 1
 }
