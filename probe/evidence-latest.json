@@ -2,7 +2,7 @@
  "run_date": "2026-12-26",
  "counts": {
   "sites": 219,
-  "parses": 19,
+  "parses": 23,
   "lives": 8,
   "prev_sites": 219
  },
@@ -311,22 +311,6 @@
   {
    "from": "👽玩偶哥哥┃4K弹幕·饭太硬",
    "to": "👽玩偶哥哥┃网盘弹幕·饭太硬"
-  },
-  {
-   "from": "💖┃简搜┃4K💖·1号VIP源",
-   "to": "💖┃简搜┃网盘💖·1号VIP源"
-  },
-  {
-   "from": "💖┃至臻┃4K💖·1号VIP源",
-   "to": "💖┃至臻┃网盘💖·1号VIP源"
-  },
-  {
-   "from": "💖┃剧透┃4K💖·1号VIP源",
-   "to": "💖┃剧透┃网盘💖·1号VIP源"
-  },
-  {
-   "from": "种子 • 4K·潇洒",
-   "to": "种子 • 网盘·潇洒"
   }
  ],
  "categories_probe": {
@@ -334,7 +318,9 @@
   "alive": 113,
   "uncertain": 4,
   "dead_confirmed": 1,
-  "removed": []
+  "removed": [
+   "影视·单仓｜ray（lhw828 收录）"
+  ]
  },
  "zero_contrib_sources": [
   "k4",
