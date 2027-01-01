@@ -1,5 +1,5 @@
 {
- "run_date": "2026-12-31",
+ "run_date": "2027-01-01",
  "counts": {
   "sites": 219,
   "parses": 22,
@@ -383,9 +383,9 @@
  ],
  "categories_probe": {
   "probed": 117,
-  "alive": 111,
-  "uncertain": 6,
-  "dead_confirmed": 0,
+  "alive": 110,
+  "uncertain": 3,
+  "dead_confirmed": 4,
   "removed": []
  },
  "zero_contrib_sources": [
