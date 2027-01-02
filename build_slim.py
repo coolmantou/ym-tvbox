@@ -16,7 +16,7 @@ from pathlib import Path
 SRC_PATH = Path("peter_tvbox_pro.json")
 OUT_PATH = Path("tvbox_slim.json")
 NIUBIHU_URL = "https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json"
-WALLPAPER_URL = "https://t.alcy.cc/ycy"  # 二次元自适应（桌面横图、移动竖图）
+WALLPAPER_URL = "https://wallpaper.shebushe.com/auto"  # 自建 VPS 私有壁纸站（自动检测横竖屏）
 MIN_SITES = 10
 MAX_FETCH_BYTES = 16 * 1024 * 1024
 INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\s]+")
